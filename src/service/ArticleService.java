@@ -1,12 +1,17 @@
 package service;
 
+import crawler.BaseCrawler;
+import crawler.NewsCrawler;
 import crawler.NoticeCrawler;
 import model.Article;
 import storage.FileStorage;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -21,19 +26,25 @@ import java.util.stream.Collectors;
  * 负责把“爬取文章、读取历史、判断新增、保存文章”这些步骤组织起来。
  *
  * 可以把这个类理解成“调度员”：
- * - NoticeCrawler 只负责去网页上抓文章；
+ * - BaseCrawler 的子类只负责去对应栏目抓文章；
  * - FileStorage 只负责把数据存到文件、从文件读出来；
  * - ArticleService 负责把这些功能按正确顺序串起来，形成一个完整业务流程。
  */
 public class ArticleService {
-    // 爬虫对象：负责访问学校官网，并把网页中的通知公告转换成 Article 对象。
-    private NoticeCrawler noticeCrawler = new NoticeCrawler();
+    private static final DateTimeFormatter CRAWL_TIME_FORMATTER =
+            DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+
+    // 爬虫列表：用父类类型统一管理多个栏目爬虫，循环调用 crawl() 时体现多态。
+    private List<BaseCrawler> crawlers = Arrays.asList(
+            new NoticeCrawler(),
+            new NewsCrawler()
+    );
 
     // 存储对象：负责读取和保存本地 data 目录下的文章数据。
     private FileStorage fileStorage = new FileStorage();
 
     /**
-     * 爬取官网通知公告，并把新增文章保存到本地历史文件中。
+     * 爬取官网资讯，并把新增文章保存到本地历史文件中。
      *
      * 返回值 CrawlResult 里会包含：
      * 1. 本次从官网一共爬到了多少篇文章；
@@ -41,15 +52,21 @@ public class ArticleService {
      * 3. 新文章的具体列表，方便 Main 打印给用户看。
      */
     public CrawlResult crawlAndSaveArticles() {
-        // 1. 从官网爬取本次通知文章。
-        // List<Article> 表示“文章列表”，里面可以按顺序保存很多个 Article 对象。
-        List<Article> crawledArticles = noticeCrawler.crawl();
+        // 1. 先读取上次爬取时间，方便 Main 在本次结果中展示。
+        String lastCrawlTime = fileStorage.loadLastCrawlTime();
 
-        // 2. 从本地文件读取历史文章。
+        // 2. 从官网多个栏目爬取本次文章。
+        // List<Article> 表示“文章列表”，里面可以按顺序保存很多个 Article 对象。
+        List<Article> crawledArticles = new ArrayList<>();
+        for (BaseCrawler crawler : crawlers) {
+            crawledArticles.addAll(crawler.crawl());
+        }
+
+        // 3. 从本地文件读取历史文章。
         // oldArticles 代表之前已经保存过的文章，用来和本次爬取结果做对比。
         List<Article> oldArticles = fileStorage.loadArticles();
 
-        // 3. 把历史文章的 url 放入 Set，方便快速判断是否已经存在。
+        // 4. 把历史文章的 url 放入 Set，方便快速判断是否已经存在。
         // Set 的特点是“不允许重复”，并且 contains 查询速度通常比 List 更快。
         // 这里把 url 当作文章的唯一标识：如果两篇文章 url 一样，就认为它们是同一篇。
         Set<String> oldUrls = new HashSet<>();
@@ -61,7 +78,7 @@ public class ArticleService {
             }
         }
 
-        // 4. 找出本次新增文章。
+        // 5. 找出本次新增文章。
         // newArticles 专门保存“本次爬到了，但历史文件里没有”的文章。
         List<Article> newArticles = new ArrayList<>();
         for (Article article : crawledArticles) {
@@ -80,7 +97,7 @@ public class ArticleService {
             }
         }
 
-        // 5. 合并新增文章和历史文章。新增文章放前面，查看历史时更容易看到最新内容。
+        // 6. 合并新增文章和历史文章。新增文章放前面，查看历史时更容易看到最新内容。
         List<Article> allArticles = new ArrayList<>();
 
         // 先放新增文章，所以文件重新读取出来时，最新内容会排在前面。
@@ -89,12 +106,15 @@ public class ArticleService {
         // 再放旧文章，保留以前已经保存过的历史记录。
         allArticles.addAll(oldArticles);
 
-        // 6. 保存回 data/articles.dat。
+        // 7. 保存回 data/articles.dat。
         // saveArticles 会覆盖原来的文章文件，所以这里保存的是“新文章 + 旧文章”的完整列表。
-        fileStorage.saveArticles(allArticles);
+        boolean saved = fileStorage.saveArticles(allArticles);
+        if (saved && !crawledArticles.isEmpty()) {
+            fileStorage.saveLastCrawlTime(LocalDateTime.now().format(CRAWL_TIME_FORMATTER));
+        }
 
         // 把本次爬取结果包装成一个对象返回给 Main，Main 就可以负责显示结果。
-        return new CrawlResult(crawledArticles.size(), newArticles.size(), newArticles);
+        return new CrawlResult(crawledArticles.size(), newArticles.size(), newArticles, lastCrawlTime);
     }
 
     /**
@@ -135,6 +155,7 @@ public class ArticleService {
     public StatisticsReport generateStatisticsReport() {
         List<Article> allArticles = fileStorage.loadArticles();
         List<String> subscriptionKeywords = loadSubscriptionKeywords();
+        String lastCrawlTime = fileStorage.loadLastCrawlTime();
 
         Map<String, Long> sourceCounts = countArticlesBySource(allArticles);
         Map<String, Long> keywordHitCounts = countKeywordHits(allArticles, subscriptionKeywords);
@@ -144,7 +165,8 @@ public class ArticleService {
                 allArticles.size(),
                 sourceCounts,
                 keywordHitCounts,
-                recentArticles
+                recentArticles,
+                lastCrawlTime
         );
     }
 
@@ -380,13 +402,17 @@ public class ArticleService {
         // 本次新增文章列表，Main 会遍历它并打印标题、日期、链接。
         private List<Article> newArticles;
 
+        // 本次爬取开始前，文件中保存的上次爬取时间。
+        private String lastCrawlTime;
+
         /**
-         * 构造方法：创建 CrawlResult 对象时，把三个结果值一次性传进来。
+         * 构造方法：创建 CrawlResult 对象时，把结果值一次性传进来。
          */
-        public CrawlResult(int totalCount, int newCount, List<Article> newArticles) {
+        public CrawlResult(int totalCount, int newCount, List<Article> newArticles, String lastCrawlTime) {
             this.totalCount = totalCount;
             this.newCount = newCount;
             this.newArticles = newArticles;
+            this.lastCrawlTime = lastCrawlTime;
         }
 
         /**
@@ -408,6 +434,13 @@ public class ArticleService {
          */
         public List<Article> getNewArticles() {
             return newArticles;
+        }
+
+        /**
+         * 获取上次爬取时间。
+         */
+        public String getLastCrawlTime() {
+            return lastCrawlTime;
         }
     }
 
@@ -542,17 +575,22 @@ public class ArticleService {
         // 最近发布的文章列表，最多 5 篇，已经按发布日期倒序排好。
         private List<Article> recentArticles;
 
+        // data/last_crawl.txt 中保存的最近一次成功爬取时间。
+        private String lastCrawlTime;
+
         /**
          * 构造方法：创建 StatisticsReport 时，把统计结果一次性传入。
          */
         public StatisticsReport(int totalCount,
                                 Map<String, Long> sourceCounts,
                                 Map<String, Long> keywordHitCounts,
-                                List<Article> recentArticles) {
+                                List<Article> recentArticles,
+                                String lastCrawlTime) {
             this.totalCount = totalCount;
             this.sourceCounts = sourceCounts;
             this.keywordHitCounts = keywordHitCounts;
             this.recentArticles = recentArticles;
+            this.lastCrawlTime = lastCrawlTime;
         }
 
         /**
@@ -581,6 +619,13 @@ public class ArticleService {
          */
         public List<Article> getRecentArticles() {
             return recentArticles;
+        }
+
+        /**
+         * 获取最近一次成功爬取时间。
+         */
+        public String getLastCrawlTime() {
+            return lastCrawlTime;
         }
     }
 }

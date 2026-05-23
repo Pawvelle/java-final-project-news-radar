@@ -23,6 +23,7 @@ import java.util.Set;
  * 这个类相当于程序的“本地仓库”：
  * 1. 文章数据保存到 data/articles.dat
  * 2. 订阅关键词保存到 data/subscriptions.txt
+ * 3. 最近一次爬取时间保存到 data/last_crawl.txt
  */
 public class FileStorage {
     // 数据统一放在项目目录下的 data 文件夹中。
@@ -31,6 +32,8 @@ public class FileStorage {
     // File.separator 会根据操作系统自动选择路径分隔符，例如 macOS/Linux 是 "/"，Windows 是 "\"。
     private static final String ARTICLES_FILE = DATA_DIR + File.separator + "articles.dat";
     private static final String SUBSCRIPTIONS_FILE = DATA_DIR + File.separator + "subscriptions.txt";
+    private static final String LAST_CRAWL_FILE = DATA_DIR + File.separator + "last_crawl.txt";
+    private static final String DEFAULT_LAST_CRAWL_TIME = "暂无爬取记录";
 
     /**
      * 保存文章列表到 data/articles.dat。
@@ -38,7 +41,7 @@ public class FileStorage {
      * 这里使用 ObjectOutputStream，是因为 Article 已经实现了 Serializable，
      * Java 可以直接把 List<Article> 这样的对象写入文件。
      */
-    public void saveArticles(List<Article> articles) {
+    public boolean saveArticles(List<Article> articles) {
         // try 后面的小括号里创建的流会在代码执行完后自动关闭，不需要手动 close()。
         try {
             // 写文件之前先确保 data 文件夹存在，否则 FileOutputStream 可能会因为目录不存在而报错。
@@ -48,9 +51,11 @@ public class FileStorage {
                 // writeObject 会把整个文章列表一次性写入 articles.dat 文件。
                 outputStream.writeObject(articles);
             }
+            return true;
         } catch (Exception e) {
             // 使用自定义异常封装底层错误，再输出友好提示，避免程序直接崩溃。
             handleStorageError("保存文章失败，请稍后重试。", e);
+            return false;
         }
     }
 
@@ -79,6 +84,53 @@ public class FileStorage {
             // 如果文件损坏、格式不对或读取失败，就返回空列表，保证后续代码还能继续运行。
             handleStorageError("读取文章失败，将返回空列表。", e);
             return new ArrayList<>();
+        }
+    }
+
+    /**
+     * 保存最近一次成功爬取时间到 data/last_crawl.txt。
+     */
+    public boolean saveLastCrawlTime(String crawlTime) {
+        try {
+            createDataDirIfNeeded();
+
+            String savedTime = crawlTime == null ? "" : crawlTime.trim();
+            if (savedTime.isEmpty()) {
+                savedTime = DEFAULT_LAST_CRAWL_TIME;
+            }
+
+            try (BufferedWriter writer = new BufferedWriter(new FileWriter(LAST_CRAWL_FILE))) {
+                writer.write(savedTime);
+                writer.newLine();
+            }
+            return true;
+        } catch (Exception e) {
+            handleStorageError("保存上次爬取时间失败，请稍后重试。", e);
+            return false;
+        }
+    }
+
+    /**
+     * 从 data/last_crawl.txt 读取最近一次成功爬取时间。
+     * 文件不存在或内容为空时，返回友好默认值。
+     */
+    public String loadLastCrawlTime() {
+        File file = new File(LAST_CRAWL_FILE);
+
+        if (!file.exists() || file.length() == 0) {
+            return DEFAULT_LAST_CRAWL_TIME;
+        }
+
+        try (BufferedReader reader = new BufferedReader(new FileReader(file))) {
+            String line = reader.readLine();
+            if (line == null || line.trim().isEmpty()) {
+                return DEFAULT_LAST_CRAWL_TIME;
+            }
+
+            return line.trim();
+        } catch (Exception e) {
+            handleStorageError("读取上次爬取时间失败，将显示默认值。", e);
+            return DEFAULT_LAST_CRAWL_TIME;
         }
     }
 

@@ -59,11 +59,12 @@ public class Main {
     }
 
     private static void crawlLatestArticles() {
-        System.out.println("程序爬取官网通知");
+        System.out.println("程序爬取官网资讯");
 
         ArticleService articleService = new ArticleService();
         ArticleService.CrawlResult result = articleService.crawlAndSaveArticles();
 
+        System.out.println("上次爬取时间：" + result.getLastCrawlTime());
         System.out.println("本次爬取 " + result.getTotalCount() + " 条");
         System.out.println("新增 " + result.getNewCount() + " 条");
 
@@ -127,6 +128,7 @@ public class Main {
         }
 
         System.out.println("历史文章总数：" + report.getTotalCount() + " 篇");
+        System.out.println("上次爬取时间：" + report.getLastCrawlTime());
         System.out.println();
 
         System.out.println("一、各栏目文章数量");
