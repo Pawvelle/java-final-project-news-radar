@@ -1,5 +1,6 @@
 package storage;
 
+import exception.StorageException;
 import model.Article;
 
 import java.io.BufferedReader;
@@ -38,16 +39,18 @@ public class FileStorage {
      * Java 可以直接把 List<Article> 这样的对象写入文件。
      */
     public void saveArticles(List<Article> articles) {
-        // 写文件之前先确保 data 文件夹存在，否则 FileOutputStream 可能会因为目录不存在而报错。
-        createDataDirIfNeeded();
-
         // try 后面的小括号里创建的流会在代码执行完后自动关闭，不需要手动 close()。
-        try (ObjectOutputStream outputStream = new ObjectOutputStream(new FileOutputStream(ARTICLES_FILE))) {
-            // writeObject 会把整个文章列表一次性写入 articles.dat 文件。
-            outputStream.writeObject(articles);
+        try {
+            // 写文件之前先确保 data 文件夹存在，否则 FileOutputStream 可能会因为目录不存在而报错。
+            createDataDirIfNeeded();
+
+            try (ObjectOutputStream outputStream = new ObjectOutputStream(new FileOutputStream(ARTICLES_FILE))) {
+                // writeObject 会把整个文章列表一次性写入 articles.dat 文件。
+                outputStream.writeObject(articles);
+            }
         } catch (Exception e) {
-            // 捕获异常，避免程序因为保存失败直接崩溃。
-            System.out.println("保存文章失败，请稍后重试。错误信息：" + e.getMessage());
+            // 使用自定义异常封装底层错误，再输出友好提示，避免程序直接崩溃。
+            handleStorageError("保存文章失败，请稍后重试。", e);
         }
     }
 
@@ -55,8 +58,6 @@ public class FileStorage {
      * 从 data/articles.dat 读取文章列表。
      * 如果文件不存在，返回空列表。
      */
-    // readObject() 返回的是 Object 类型，强制转换成 List<Article> 时编译器会有警告，这里用注解告诉编译器忽略该警告。
-    @SuppressWarnings("unchecked")
     public List<Article> loadArticles() {
         File file = new File(ARTICLES_FILE);
 
@@ -72,11 +73,11 @@ public class FileStorage {
         }
 
         try (ObjectInputStream inputStream = new ObjectInputStream(new FileInputStream(file))) {
-            // readObject 读出来的是 Object，所以需要强制转换回 List<Article>。
-            return (List<Article>) inputStream.readObject();
+            // readObject 读出来的是 Object，先检查格式，再转换成 List<Article>。
+            return convertToArticleList(inputStream.readObject());
         } catch (Exception e) {
             // 如果文件损坏、格式不对或读取失败，就返回空列表，保证后续代码还能继续运行。
-            System.out.println("读取文章失败，将返回空列表。错误信息：" + e.getMessage());
+            handleStorageError("读取文章失败，将返回空列表。", e);
             return new ArrayList<>();
         }
     }
@@ -87,9 +88,7 @@ public class FileStorage {
      * 订阅关键词是普通字符串，所以用文本文件保存，打开文件也能直接看懂。
      */
     public void saveSubscriptions(Set<String> keywords) {
-        createDataDirIfNeeded();
-
-        try (BufferedWriter writer = new BufferedWriter(new FileWriter(SUBSCRIPTIONS_FILE))) {
+        try (BufferedWriter writer = createSubscriptionWriter()) {
             // Set 中不会有重复元素，所以这里写入的关键词天然是去重后的。
             for (String keyword : keywords) {
                 // 写入一个关键词。
@@ -98,7 +97,7 @@ public class FileStorage {
                 writer.newLine();
             }
         } catch (Exception e) {
-            System.out.println("保存订阅关键词失败，请稍后重试。错误信息：" + e.getMessage());
+            handleStorageError("保存订阅关键词失败，请稍后重试。", e);
         }
     }
 
@@ -129,10 +128,67 @@ public class FileStorage {
                 }
             }
         } catch (Exception e) {
-            System.out.println("读取订阅关键词失败，将返回空集合。错误信息：" + e.getMessage());
+            handleStorageError("读取订阅关键词失败，将返回空集合。", e);
         }
 
         return keywords;
+    }
+
+    /**
+     * 创建订阅关键词写入流。
+     *
+     * 单独拆出这个方法，是为了让 try-with-resources 仍然能自动关闭 writer，
+     * 同时把 data 目录创建失败也纳入异常处理。
+     */
+    private BufferedWriter createSubscriptionWriter() throws Exception {
+        createDataDirIfNeeded();
+        return new BufferedWriter(new FileWriter(SUBSCRIPTIONS_FILE));
+    }
+
+    /**
+     * 把从 articles.dat 读取出的对象转换成文章列表。
+     *
+     * 如果文件内容不是 List，或者 List 中混入了非 Article 对象，
+     * 就认为文章数据格式异常，返回空列表。
+     */
+    private List<Article> convertToArticleList(Object object) {
+        List<Article> articles = new ArrayList<>();
+
+        if (!(object instanceof List<?>)) {
+            throw new StorageException("文章数据格式异常。");
+        }
+
+        List<?> rawList = (List<?>) object;
+        for (Object item : rawList) {
+            if (!(item instanceof Article)) {
+                throw new StorageException("文章数据格式异常。");
+            }
+
+            articles.add((Article) item);
+        }
+
+        return articles;
+    }
+
+    /**
+     * 统一处理文件读写异常。
+     *
+     * 这里会创建 StorageException 表示“存储层发生了异常”，
+     * 但只输出友好提示，不继续向上抛出，避免影响已有菜单功能。
+     */
+    private void handleStorageError(String message, Exception cause) {
+        StorageException storageException;
+
+        if (cause instanceof StorageException) {
+            storageException = (StorageException) cause;
+        } else {
+            storageException = new StorageException(message, cause);
+        }
+
+        String detail = storageException.getCause() == null
+                ? storageException.getMessage()
+                : storageException.getCause().getMessage();
+        System.out.println(message + "错误信息：" + detail);
     }
 
     /**
@@ -140,9 +196,16 @@ public class FileStorage {
      */
     private void createDataDirIfNeeded() {
         File dataDir = new File(DATA_DIR);
-        if (!dataDir.exists()) {
-            // mkdirs() 可以创建多级目录；这里虽然只有 data 一层，用它也没问题。
-            dataDir.mkdirs();
+        if (dataDir.exists()) {
+            if (!dataDir.isDirectory()) {
+                throw new StorageException("data 路径已存在，但不是文件夹。");
+            }
+            return;
+        }
+
+        // mkdirs() 可以创建多级目录；这里虽然只有 data 一层，用它也没问题。
+        if (!dataDir.mkdirs()) {
+            throw new StorageException("data 文件夹创建失败。");
         }
     }
 }
