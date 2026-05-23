@@ -149,6 +149,64 @@ public class ArticleService {
     }
 
     /**
+     * 获取历史归档文章。
+     *
+     * 数据只来自 data/articles.dat，不会重新访问官网。
+     * 默认按发布日期倒序排列；日期为空或格式异常的文章会排在后面。
+     */
+    public List<Article> getArchivedArticles() {
+        List<Article> allArticles = fileStorage.loadArticles();
+
+        return allArticles.stream()
+                .filter(article -> article != null)
+                .sorted(Comparator.comparing(
+                        (Article article) -> parsePublishDate(article.getPublishDate())
+                ).reversed())
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 获取历史归档的某一页。
+     *
+     * pageNumber 从 1 开始；如果传入页码过小或过大，会自动修正到有效范围。
+     */
+    public ArchivePageResult getArchivePage(int pageNumber, int pageSize) {
+        List<Article> archivedArticles = getArchivedArticles();
+
+        if (pageSize <= 0) {
+            pageSize = 10;
+        }
+
+        int totalCount = archivedArticles.size();
+        int totalPages = (int) Math.ceil((double) totalCount / pageSize);
+
+        if (totalPages == 0) {
+            return new ArchivePageResult(new ArrayList<>(), 1, 0, totalCount, false, false);
+        }
+
+        int currentPage = pageNumber;
+        if (currentPage < 1) {
+            currentPage = 1;
+        }
+        if (currentPage > totalPages) {
+            currentPage = totalPages;
+        }
+
+        int fromIndex = (currentPage - 1) * pageSize;
+        int toIndex = Math.min(fromIndex + pageSize, totalCount);
+        List<Article> pageArticles = archivedArticles.subList(fromIndex, toIndex);
+
+        return new ArchivePageResult(
+                pageArticles,
+                currentPage,
+                totalPages,
+                totalCount,
+                currentPage > 1,
+                currentPage < totalPages
+        );
+    }
+
+    /**
      * 读取订阅关键词，并过滤掉空关键词。
      */
     private List<String> loadSubscriptionKeywords() {
@@ -383,6 +441,88 @@ public class ArticleService {
          */
         public List<Article> getMatchedArticles() {
             return matchedArticles;
+        }
+    }
+
+    /**
+     * 保存历史归档分页结果，方便 Main 只负责展示和读取用户命令。
+     */
+    public static class ArchivePageResult {
+        // 当前页的文章列表。
+        private List<Article> articles;
+
+        // 当前页码，从 1 开始。
+        private int currentPage;
+
+        // 总页数。
+        private int totalPages;
+
+        // 历史文章总数。
+        private int totalCount;
+
+        // 是否还有上一页。
+        private boolean hasPreviousPage;
+
+        // 是否还有下一页。
+        private boolean hasNextPage;
+
+        /**
+         * 构造方法：创建分页结果时，把页面信息一次性传入。
+         */
+        public ArchivePageResult(List<Article> articles,
+                                 int currentPage,
+                                 int totalPages,
+                                 int totalCount,
+                                 boolean hasPreviousPage,
+                                 boolean hasNextPage) {
+            this.articles = articles;
+            this.currentPage = currentPage;
+            this.totalPages = totalPages;
+            this.totalCount = totalCount;
+            this.hasPreviousPage = hasPreviousPage;
+            this.hasNextPage = hasNextPage;
+        }
+
+        /**
+         * 获取当前页文章列表。
+         */
+        public List<Article> getArticles() {
+            return articles;
+        }
+
+        /**
+         * 获取当前页码。
+         */
+        public int getCurrentPage() {
+            return currentPage;
+        }
+
+        /**
+         * 获取总页数。
+         */
+        public int getTotalPages() {
+            return totalPages;
+        }
+
+        /**
+         * 获取历史文章总数。
+         */
+        public int getTotalCount() {
+            return totalCount;
+        }
+
+        /**
+         * 判断是否有上一页。
+         */
+        public boolean hasPreviousPage() {
+            return hasPreviousPage;
+        }
+
+        /**
+         * 判断是否有下一页。
+         */
+        public boolean hasNextPage() {
+            return hasNextPage;
         }
     }
 

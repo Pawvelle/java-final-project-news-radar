@@ -29,7 +29,7 @@ public class Main {
                     showStatisticsReport();
                     break;
                 case "5":
-                    System.out.println("功能开发中：浏览历史归档");
+                    browseArchive(scanner);
                     break;
                 case "0":
                     System.out.println("已退出。");
@@ -139,6 +139,78 @@ public class Main {
 
         System.out.println("三、最近发布的 5 篇文章");
         printRecentArticles(report.getRecentArticles());
+    }
+
+    private static void browseArchive(Scanner scanner) {
+        ArticleService articleService = new ArticleService();
+        int pageNumber = 1;
+        int pageSize = 10;
+        boolean browsing = true;
+
+        while (browsing) {
+            ArticleService.ArchivePageResult result = articleService.getArchivePage(pageNumber, pageSize);
+
+            if (result.getTotalCount() == 0) {
+                System.out.println("暂无历史文章，请先选择菜单 1 爬取最新资讯。");
+                return;
+            }
+
+            printArchivePage(result, pageSize);
+            System.out.print("请输入分页命令（n 下一页，p 上一页，q 返回主菜单）：");
+            String command = scanner.nextLine().trim().toLowerCase();
+
+            switch (command) {
+                case "n":
+                    if (result.hasNextPage()) {
+                        pageNumber++;
+                    } else {
+                        System.out.println("已经是最后一页。");
+                    }
+                    break;
+                case "p":
+                    if (result.hasPreviousPage()) {
+                        pageNumber--;
+                    } else {
+                        System.out.println("已经是第一页。");
+                    }
+                    break;
+                case "q":
+                    browsing = false;
+                    break;
+                default:
+                    System.out.println("输入无效，请输入 n、p 或 q。");
+                    break;
+            }
+
+            if (browsing) {
+                System.out.println();
+            }
+        }
+    }
+
+    private static void printArchivePage(ArticleService.ArchivePageResult result, int pageSize) {
+        System.out.println("========== 历史归档 ==========");
+        System.out.println("共 " + result.getTotalCount() + " 篇文章，当前第 "
+                + result.getCurrentPage() + " / " + result.getTotalPages() + " 页");
+        System.out.println();
+
+        List<Article> articles = result.getArticles();
+        for (int i = 0; i < articles.size(); i++) {
+            Article article = articles.get(i);
+            int articleNumber = (result.getCurrentPage() - 1) * pageSize + i + 1;
+
+            System.out.println(articleNumber + ". " + getDisplayText(article.getTitle(), "未填写标题"));
+            System.out.println("   日期：" + getDisplayText(article.getPublishDate(), "未填写日期"));
+            System.out.println("   来源：" + getDisplayText(article.getSource(), "未知栏目"));
+            System.out.println("   链接：" + getDisplayText(article.getUrl(), "未填写链接"));
+
+            String summary = getDisplayText(article.getSummary(), "");
+            if (!summary.isEmpty()) {
+                System.out.println("   摘要：" + summary);
+            }
+
+            System.out.println();
+        }
     }
 
     private static void printSourceCounts(Map<String, Long> sourceCounts) {
