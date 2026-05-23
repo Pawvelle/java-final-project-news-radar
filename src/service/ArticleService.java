@@ -4,10 +4,17 @@ import crawler.NoticeCrawler;
 import model.Article;
 import storage.FileStorage;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * 文章业务类。
@@ -117,6 +124,189 @@ public class ArticleService {
     }
 
     /**
+     * 生成历史文章统计报告。
+     *
+     * 统计数据全部来自本地文件：
+     * 1. data/articles.dat 中保存的历史文章；
+     * 2. data/subscriptions.txt 中保存的订阅关键词。
+     *
+     * Main 只负责展示这里返回的结果，不直接参与统计规则。
+     */
+    public StatisticsReport generateStatisticsReport() {
+        List<Article> allArticles = fileStorage.loadArticles();
+        List<String> subscriptionKeywords = loadSubscriptionKeywords();
+
+        Map<String, Long> sourceCounts = countArticlesBySource(allArticles);
+        Map<String, Long> keywordHitCounts = countKeywordHits(allArticles, subscriptionKeywords);
+        List<Article> recentArticles = findRecentArticles(allArticles);
+
+        return new StatisticsReport(
+                allArticles.size(),
+                sourceCounts,
+                keywordHitCounts,
+                recentArticles
+        );
+    }
+
+    /**
+     * 读取订阅关键词，并过滤掉空关键词。
+     */
+    private List<String> loadSubscriptionKeywords() {
+        return fileStorage.loadSubscriptions()
+                .stream()
+                .map(this::cleanText)
+                .filter(keyword -> !keyword.isEmpty())
+                .sorted()
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 按文章来源/栏目统计文章数量，并按数量从多到少排序。
+     *
+     * groupingBy 和 counting 是 Stream API 中常用的“分组计数”写法：
+     * - groupingBy 负责把同一栏目分到一组；
+     * - counting 负责统计每一组里有多少篇文章。
+     */
+    private Map<String, Long> countArticlesBySource(List<Article> articles) {
+        return articles.stream()
+                .filter(article -> article != null)
+                .collect(Collectors.groupingBy(
+                        article -> getDisplayText(article.getSource(), "未知栏目"),
+                        Collectors.counting()
+                ))
+                .entrySet()
+                .stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue(Comparator.reverseOrder())
+                        .thenComparing(Map.Entry.comparingByKey()))
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        Map.Entry::getValue,
+                        (oldValue, newValue) -> oldValue,
+                        LinkedHashMap::new
+                ));
+    }
+
+    /**
+     * 统计每个订阅关键词在历史文章标题、摘要、来源中出现了多少次。
+     *
+     * 这里保留命中次数为 0 的关键词，方便用户知道哪些订阅词目前还没有历史命中。
+     */
+    private Map<String, Long> countKeywordHits(List<Article> articles, List<String> keywords) {
+        return keywords.stream()
+                .collect(Collectors.toMap(
+                        keyword -> keyword,
+                        keyword -> articles.stream()
+                                .filter(article -> article != null)
+                                .mapToLong(article -> countKeywordInArticle(article, keyword))
+                                .sum(),
+                        (oldValue, newValue) -> oldValue,
+                        LinkedHashMap::new
+                ))
+                .entrySet()
+                .stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue(Comparator.reverseOrder())
+                        .thenComparing(Map.Entry.comparingByKey()))
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        Map.Entry::getValue,
+                        (oldValue, newValue) -> oldValue,
+                        LinkedHashMap::new
+                ));
+    }
+
+    /**
+     * 找出最近发布的 5 篇文章。
+     *
+     * 日期格式正常时使用 LocalDate 排序；如果日期为空或格式异常，就把它排在后面。
+     */
+    private List<Article> findRecentArticles(List<Article> articles) {
+        return articles.stream()
+                .filter(article -> article != null)
+                .sorted(Comparator.comparing(
+                        (Article article) -> parsePublishDate(article.getPublishDate())
+                ).reversed())
+                .limit(5)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * 统计某个关键词在单篇文章中出现的次数。
+     */
+    private long countKeywordInArticle(Article article, String keyword) {
+        String lowerKeyword = cleanText(keyword).toLowerCase(Locale.ROOT);
+
+        if (lowerKeyword.isEmpty()) {
+            return 0;
+        }
+
+        return countKeywordInText(article.getTitle(), lowerKeyword)
+                + countKeywordInText(article.getSummary(), lowerKeyword)
+                + countKeywordInText(article.getSource(), lowerKeyword);
+    }
+
+    /**
+     * 统计某个关键词在一段文本中出现的次数，忽略大小写。
+     */
+    private long countKeywordInText(String text, String lowerKeyword) {
+        String lowerText = cleanText(text).toLowerCase(Locale.ROOT);
+
+        if (lowerText.isEmpty() || lowerKeyword.isEmpty()) {
+            return 0;
+        }
+
+        long count = 0;
+        int index = lowerText.indexOf(lowerKeyword);
+
+        while (index != -1) {
+            count++;
+            index = lowerText.indexOf(lowerKeyword, index + lowerKeyword.length());
+        }
+
+        return count;
+    }
+
+    /**
+     * 把字符串转换成 LocalDate，无法转换时返回最小日期，方便排序时排到最后。
+     */
+    private LocalDate parsePublishDate(String publishDate) {
+        String cleanDate = cleanText(publishDate);
+
+        if (cleanDate.isEmpty()) {
+            return LocalDate.MIN;
+        }
+
+        try {
+            return LocalDate.parse(cleanDate);
+        } catch (DateTimeParseException e) {
+            return LocalDate.MIN;
+        }
+    }
+
+    /**
+     * 清理字符串。null 会被当作空字符串处理，避免空字段导致程序报错。
+     */
+    private String cleanText(String text) {
+        if (text == null) {
+            return "";
+        }
+
+        return text.trim();
+    }
+
+    /**
+     * 获取用于展示或统计的文本。字段为空时使用默认说明。
+     */
+    private String getDisplayText(String text, String defaultText) {
+        String cleanValue = cleanText(text);
+
+        if (cleanValue.isEmpty()) {
+            return defaultText;
+        }
+
+        return cleanValue;
+    }
+
+    /**
      * 保存一次爬取的结果，方便 Main 中显示。
      *
      * static class 表示这是 ArticleService 里面定义的一个“小类”。
@@ -193,6 +383,64 @@ public class ArticleService {
          */
         public List<Article> getMatchedArticles() {
             return matchedArticles;
+        }
+    }
+
+    /**
+     * 保存统计报告结果，方便 Main 展示。
+     */
+    public static class StatisticsReport {
+        // 历史文章总数。
+        private int totalCount;
+
+        // 各栏目文章数量，已经按数量从多到少排好序。
+        private Map<String, Long> sourceCounts;
+
+        // 订阅关键词命中次数，已经按次数从多到少排好序。
+        private Map<String, Long> keywordHitCounts;
+
+        // 最近发布的文章列表，最多 5 篇，已经按发布日期倒序排好。
+        private List<Article> recentArticles;
+
+        /**
+         * 构造方法：创建 StatisticsReport 时，把统计结果一次性传入。
+         */
+        public StatisticsReport(int totalCount,
+                                Map<String, Long> sourceCounts,
+                                Map<String, Long> keywordHitCounts,
+                                List<Article> recentArticles) {
+            this.totalCount = totalCount;
+            this.sourceCounts = sourceCounts;
+            this.keywordHitCounts = keywordHitCounts;
+            this.recentArticles = recentArticles;
+        }
+
+        /**
+         * 获取历史文章总数。
+         */
+        public int getTotalCount() {
+            return totalCount;
+        }
+
+        /**
+         * 获取各栏目文章数量统计。
+         */
+        public Map<String, Long> getSourceCounts() {
+            return sourceCounts;
+        }
+
+        /**
+         * 获取订阅关键词命中次数统计。
+         */
+        public Map<String, Long> getKeywordHitCounts() {
+            return keywordHitCounts;
+        }
+
+        /**
+         * 获取最近发布的文章列表。
+         */
+        public List<Article> getRecentArticles() {
+            return recentArticles;
         }
     }
 }

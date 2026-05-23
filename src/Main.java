@@ -3,6 +3,7 @@ import service.ArticleService;
 import service.SubscriptionService;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Scanner;
 
 public class Main {
@@ -25,7 +26,7 @@ public class Main {
                     manageSubscriptions(scanner);
                     break;
                 case "4":
-                    System.out.println("功能开发中：查看统计报告");
+                    showStatisticsReport();
                     break;
                 case "5":
                     System.out.println("功能开发中：浏览历史归档");
@@ -112,6 +113,82 @@ public class Main {
             System.out.println("链接：" + article.getUrl());
             System.out.println();
         }
+    }
+
+    private static void showStatisticsReport() {
+        ArticleService articleService = new ArticleService();
+        ArticleService.StatisticsReport report = articleService.generateStatisticsReport();
+
+        System.out.println("========== 统计报告 ==========");
+
+        if (report.getTotalCount() == 0) {
+            System.out.println("暂无历史文章，请先选择菜单 1 爬取最新资讯。");
+            return;
+        }
+
+        System.out.println("历史文章总数：" + report.getTotalCount() + " 篇");
+        System.out.println();
+
+        System.out.println("一、各栏目文章数量");
+        printSourceCounts(report.getSourceCounts());
+        System.out.println();
+
+        System.out.println("二、订阅关键词命中频次");
+        printKeywordHitCounts(report.getKeywordHitCounts());
+        System.out.println();
+
+        System.out.println("三、最近发布的 5 篇文章");
+        printRecentArticles(report.getRecentArticles());
+    }
+
+    private static void printSourceCounts(Map<String, Long> sourceCounts) {
+        if (sourceCounts.isEmpty()) {
+            System.out.println("暂无可统计的栏目数据。");
+            return;
+        }
+
+        for (Map.Entry<String, Long> entry : sourceCounts.entrySet()) {
+            System.out.println("- " + entry.getKey() + "：" + entry.getValue() + " 篇");
+        }
+    }
+
+    private static void printKeywordHitCounts(Map<String, Long> keywordHitCounts) {
+        if (keywordHitCounts.isEmpty()) {
+            System.out.println("当前还没有订阅关键词，可在菜单 3 中添加。");
+            return;
+        }
+
+        for (Map.Entry<String, Long> entry : keywordHitCounts.entrySet()) {
+            if (entry.getValue() == 0) {
+                System.out.println("- " + entry.getKey() + "：暂无命中");
+            } else {
+                System.out.println("- " + entry.getKey() + "：" + entry.getValue() + " 次");
+            }
+        }
+    }
+
+    private static void printRecentArticles(List<Article> recentArticles) {
+        if (recentArticles.isEmpty()) {
+            System.out.println("暂无可展示的最近文章。");
+            return;
+        }
+
+        for (int i = 0; i < recentArticles.size(); i++) {
+            Article article = recentArticles.get(i);
+
+            System.out.println((i + 1) + ". " + getDisplayText(article.getTitle(), "未填写标题"));
+            System.out.println("   日期：" + getDisplayText(article.getPublishDate(), "未填写日期"));
+            System.out.println("   来源：" + getDisplayText(article.getSource(), "未知栏目"));
+            System.out.println("   链接：" + getDisplayText(article.getUrl(), "未填写链接"));
+        }
+    }
+
+    private static String getDisplayText(String text, String defaultText) {
+        if (text == null || text.trim().isEmpty()) {
+            return defaultText;
+        }
+
+        return text.trim();
     }
 
     private static void checkSubscriptionMatches(List<Article> newArticles) {
