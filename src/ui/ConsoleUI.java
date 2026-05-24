@@ -205,6 +205,7 @@ public final class ConsoleUI {
      * 打印历史归档分页提示符。
      */
     public static void printArchivePrompt() {
+        System.out.println(TerminalStyle.muted("  命令：n 下一页 / p 上一页 / q 返回主菜单"));
         System.out.print(TerminalStyle.highlight("radar/archive > "));
     }
 
