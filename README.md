@@ -48,6 +48,10 @@
 二师资讯雷达/
 ├── src/
 │   ├── Main.java
+│   ├── app/
+│   │   ├── ArticleConsoleController.java
+│   │   ├── RadarApplication.java
+│   │   └── SubscriptionConsoleController.java
 │   ├── crawler/
 │   │   ├── BaseCrawler.java
 │   │   ├── NewsCrawler.java
@@ -62,6 +66,7 @@
 │   │   └── SubscriptionService.java
 │   ├── ui/
 │   │   ├── ConsoleUI.java
+│   │   ├── StatisticsReportFormatter.java
 │   │   └── TerminalStyle.java
 │   └── storage/
 │       └── FileStorage.java
@@ -110,7 +115,7 @@
 在项目根目录下执行：
 
 ```bash
-javac -encoding UTF-8 -cp lib/jsoup-1.22.2.jar -d out src/Main.java src/ui/TerminalStyle.java src/ui/ConsoleUI.java src/model/Article.java src/service/ArticleService.java src/service/SubscriptionService.java src/storage/FileStorage.java src/crawler/NoticeCrawler.java src/crawler/BaseCrawler.java src/crawler/NewsCrawler.java src/exception/CrawlException.java src/exception/StorageException.java
+javac -encoding UTF-8 -cp lib/jsoup-1.22.2.jar -d out $(find src -name "*.java")
 ```
 
 ### 2. 运行项目
