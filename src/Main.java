@@ -1,6 +1,7 @@
 import model.Article;
 import service.ArticleService;
 import service.SubscriptionService;
+import ui.ConsoleUI;
 
 import java.util.List;
 import java.util.Map;
@@ -32,11 +33,11 @@ public class Main {
                     browseArchive(scanner);
                     break;
                 case "0":
-                    System.out.println("已退出。");
+                    ConsoleUI.printExit();
                     running = false;
                     break;
                 default:
-                    System.out.println("输入无效，请重新选择。");
+                    ConsoleUI.printWarn("输入无效，请重新选择。");
                     break;
             }
 
@@ -47,49 +48,44 @@ public class Main {
     }
 
     private static void printMenu() {
-        System.out.println("========== 二师资讯雷达 ==========");
-        System.out.println("1. 立即爬取最新资讯");
-        System.out.println("2. 关键词搜索");
-        System.out.println("3. 管理我的订阅关键词");
-        System.out.println("4. 查看统计报告");
-        System.out.println("5. 浏览历史归档");
-        System.out.println("0. 退出");
-        System.out.println("================================");
-        System.out.print("请选择：");
+        ConsoleUI.printMainMenu();
     }
 
     private static void crawlLatestArticles() {
-        System.out.println("程序爬取官网资讯");
+        ConsoleUI.printScanStart();
 
         ArticleService articleService = new ArticleService();
         ArticleService.CrawlResult result = articleService.crawlAndSaveArticles();
+        SubscriptionService subscriptionService = new SubscriptionService();
+        List<Article> hitArticles = subscriptionService.findMatchedArticles(result.getNewArticles());
+        int archiveTotal = articleService.getArchivedArticles().size();
 
-        System.out.println("上次爬取时间：" + result.getLastCrawlTime());
-        System.out.println("本次爬取 " + result.getTotalCount() + " 条");
-        System.out.println("新增 " + result.getNewCount() + " 条");
+        ConsoleUI.printScanSummary(
+                result.getTotalCount(),
+                result.getNewCount(),
+                hitArticles.size(),
+                archiveTotal
+        );
+        ConsoleUI.printData("上次扫描：" + result.getLastCrawlTime());
 
-        checkSubscriptionMatches(result.getNewArticles());
+        checkSubscriptionMatches(subscriptionService, result.getNewArticles(), hitArticles);
 
         if (result.getNewArticles().isEmpty()) {
-            System.out.println("暂无新增文章");
+            ConsoleUI.printData("暂无新增文章。");
             return;
         }
 
-        System.out.println("新增文章列表：");
-        for (Article article : result.getNewArticles()) {
-            System.out.println("标题：" + article.getTitle());
-            System.out.println("日期：" + article.getPublishDate());
-            System.out.println("链接：" + article.getUrl());
-            System.out.println();
-        }
+        System.out.println();
+        ConsoleUI.printData("新增文章列表");
+        ConsoleUI.printArticleList(result.getNewArticles(), "NEW");
     }
 
     private static void searchArticles(Scanner scanner) {
-        System.out.print("请输入搜索关键词：");
+        ConsoleUI.printSearchPrompt();
         String keyword = scanner.nextLine().trim();
 
         if (keyword.isEmpty()) {
-            System.out.println("关键词不能为空，请重新输入。");
+            ConsoleUI.printWarn("关键词不能为空，请重新输入。");
             return;
         }
 
@@ -97,50 +93,30 @@ public class Main {
         ArticleService.SearchResult result = articleService.searchArticlesByKeyword(keyword);
 
         if (result.getTotalCount() == 0) {
-            System.out.println("暂无历史文章，请先选择菜单 1 爬取最新资讯。");
+            ConsoleUI.printWarn("暂无历史文章，请先选择菜单 1 爬取最新资讯。");
             return;
         }
+
+        ConsoleUI.printSearchSummary(keyword, result.getMatchedArticles().size(), result.getTotalCount());
 
         if (result.getMatchedArticles().isEmpty()) {
-            System.out.println("没有找到包含“" + keyword + "”的文章，请尝试更换关键词。");
+            ConsoleUI.printWarn("没有找到包含“" + keyword + "”的文章，请尝试更换关键词。");
             return;
         }
 
-        System.out.println("共找到 " + result.getMatchedArticles().size() + " 篇相关文章：");
-        for (Article article : result.getMatchedArticles()) {
-            System.out.println("标题：" + article.getTitle());
-            System.out.println("日期：" + article.getPublishDate());
-            System.out.println("来源：" + article.getSource());
-            System.out.println("链接：" + article.getUrl());
-            System.out.println();
-        }
+        ConsoleUI.printArticleList(result.getMatchedArticles(), "MATCH");
     }
 
     private static void showStatisticsReport() {
         ArticleService articleService = new ArticleService();
         ArticleService.StatisticsReport report = articleService.generateStatisticsReport();
 
-        System.out.println("========== 统计报告 ==========");
-
         if (report.getTotalCount() == 0) {
-            System.out.println("暂无历史文章，请先选择菜单 1 爬取最新资讯。");
+            ConsoleUI.printWarn("暂无历史文章，请先选择菜单 1 爬取最新资讯。");
             return;
         }
 
-        System.out.println("历史文章总数：" + report.getTotalCount() + " 篇");
-        System.out.println("上次爬取时间：" + report.getLastCrawlTime());
-        System.out.println();
-
-        System.out.println("一、各栏目文章数量");
-        printSourceCounts(report.getSourceCounts());
-        System.out.println();
-
-        System.out.println("二、订阅关键词命中频次");
-        printKeywordHitCounts(report.getKeywordHitCounts());
-        System.out.println();
-
-        System.out.println("三、最近发布的 5 篇文章");
-        printRecentArticles(report.getRecentArticles());
+        ConsoleUI.printStatisticsReport(buildStatisticsReportText(report));
     }
 
     private static void browseArchive(Scanner scanner) {
@@ -153,12 +129,12 @@ public class Main {
             ArticleService.ArchivePageResult result = articleService.getArchivePage(pageNumber, pageSize);
 
             if (result.getTotalCount() == 0) {
-                System.out.println("暂无历史文章，请先选择菜单 1 爬取最新资讯。");
+                ConsoleUI.printWarn("暂无历史文章，请先选择菜单 1 爬取最新资讯。");
                 return;
             }
 
             printArchivePage(result, pageSize);
-            System.out.print("请输入分页命令（n 下一页，p 上一页，q 返回主菜单）：");
+            ConsoleUI.printArchivePrompt();
             String command = scanner.nextLine().trim().toLowerCase();
 
             switch (command) {
@@ -166,21 +142,21 @@ public class Main {
                     if (result.hasNextPage()) {
                         pageNumber++;
                     } else {
-                        System.out.println("已经是最后一页。");
+                        ConsoleUI.printWarn("已经是最后一页。");
                     }
                     break;
                 case "p":
                     if (result.hasPreviousPage()) {
                         pageNumber--;
                     } else {
-                        System.out.println("已经是第一页。");
+                        ConsoleUI.printWarn("已经是第一页。");
                     }
                     break;
                 case "q":
                     browsing = false;
                     break;
                 default:
-                    System.out.println("输入无效，请输入 n、p 或 q。");
+                    ConsoleUI.printWarn("输入无效，请输入 n、p 或 q。");
                     break;
             }
 
@@ -191,70 +167,131 @@ public class Main {
     }
 
     private static void printArchivePage(ArticleService.ArchivePageResult result, int pageSize) {
-        System.out.println("========== 历史归档 ==========");
-        System.out.println("共 " + result.getTotalCount() + " 篇文章，当前第 "
-                + result.getCurrentPage() + " / " + result.getTotalPages() + " 页");
-        System.out.println();
+        ConsoleUI.printArchiveHeader(result.getTotalCount(), result.getCurrentPage(), result.getTotalPages());
 
         List<Article> articles = result.getArticles();
         for (int i = 0; i < articles.size(); i++) {
             Article article = articles.get(i);
             int articleNumber = (result.getCurrentPage() - 1) * pageSize + i + 1;
-
-            System.out.println(articleNumber + ". " + getDisplayText(article.getTitle(), "未填写标题"));
-            System.out.println("   日期：" + getDisplayText(article.getPublishDate(), "未填写日期"));
-            System.out.println("   来源：" + getDisplayText(article.getSource(), "未知栏目"));
-            System.out.println("   链接：" + getDisplayText(article.getUrl(), "未填写链接"));
-
-            String summary = getDisplayText(article.getSummary(), "");
-            if (!summary.isEmpty()) {
-                System.out.println("   摘要：" + summary);
-            }
-
-            System.out.println();
+            ConsoleUI.printArticleCard(article, articleNumber, "ARCHIVE");
         }
     }
 
-    private static void printSourceCounts(Map<String, Long> sourceCounts) {
+    private static String buildStatisticsReportText(ArticleService.StatisticsReport report) {
+        StringBuilder builder = new StringBuilder();
+
+        builder.append("历史文章总数     : ").append(report.getTotalCount()).append(System.lineSeparator());
+        builder.append("订阅关键词数     : ").append(report.getKeywordHitCounts().size()).append(System.lineSeparator());
+        builder.append("最近扫描时间     : ").append(report.getLastCrawlTime()).append(System.lineSeparator());
+        builder.append(System.lineSeparator());
+
+        builder.append("栏目信号").append(System.lineSeparator());
+        appendSourceCounts(builder, report.getSourceCounts());
+        builder.append(System.lineSeparator());
+
+        builder.append("关键词命中").append(System.lineSeparator());
+        appendKeywordHitCounts(builder, report.getKeywordHitCounts());
+        builder.append(System.lineSeparator());
+
+        builder.append("最近资讯").append(System.lineSeparator());
+        appendRecentArticles(builder, report.getRecentArticles());
+
+        return builder.toString();
+    }
+
+    private static void appendSourceCounts(StringBuilder builder, Map<String, Long> sourceCounts) {
         if (sourceCounts.isEmpty()) {
-            System.out.println("暂无可统计的栏目数据。");
+            builder.append("  暂无可统计的栏目数据。").append(System.lineSeparator());
             return;
         }
 
+        long maxCount = findMaxCount(sourceCounts);
         for (Map.Entry<String, Long> entry : sourceCounts.entrySet()) {
-            System.out.println("- " + entry.getKey() + "：" + entry.getValue() + " 篇");
+            builder.append("  ")
+                    .append(getDisplayText(entry.getKey(), "未知栏目"))
+                    .append("  ")
+                    .append(buildBar(entry.getValue(), maxCount))
+                    .append("  ")
+                    .append(entry.getValue())
+                    .append(System.lineSeparator());
         }
     }
 
-    private static void printKeywordHitCounts(Map<String, Long> keywordHitCounts) {
+    private static void appendKeywordHitCounts(StringBuilder builder, Map<String, Long> keywordHitCounts) {
         if (keywordHitCounts.isEmpty()) {
-            System.out.println("当前还没有订阅关键词，可在菜单 3 中添加。");
+            builder.append("  当前还没有订阅关键词，可在菜单 3 中添加。").append(System.lineSeparator());
             return;
         }
 
+        long maxCount = findMaxCount(keywordHitCounts);
         for (Map.Entry<String, Long> entry : keywordHitCounts.entrySet()) {
+            builder.append("  ")
+                    .append(getDisplayText(entry.getKey(), "未命名关键词"))
+                    .append("  ");
             if (entry.getValue() == 0) {
-                System.out.println("- " + entry.getKey() + "：暂无命中");
+                builder.append("--");
             } else {
-                System.out.println("- " + entry.getKey() + "：" + entry.getValue() + " 次");
+                builder.append(buildBar(entry.getValue(), maxCount))
+                        .append("  ")
+                        .append(entry.getValue());
             }
+            builder.append(System.lineSeparator());
         }
     }
 
-    private static void printRecentArticles(List<Article> recentArticles) {
+    private static void appendRecentArticles(StringBuilder builder, List<Article> recentArticles) {
         if (recentArticles.isEmpty()) {
-            System.out.println("暂无可展示的最近文章。");
+            builder.append("- 暂无可展示的最近文章。").append(System.lineSeparator());
             return;
         }
 
         for (int i = 0; i < recentArticles.size(); i++) {
             Article article = recentArticles.get(i);
 
-            System.out.println((i + 1) + ". " + getDisplayText(article.getTitle(), "未填写标题"));
-            System.out.println("   日期：" + getDisplayText(article.getPublishDate(), "未填写日期"));
-            System.out.println("   来源：" + getDisplayText(article.getSource(), "未知栏目"));
-            System.out.println("   链接：" + getDisplayText(article.getUrl(), "未填写链接"));
+            builder.append("  ")
+                    .append(formatIndex(i + 1))
+                    .append("  ")
+                    .append(getDisplayText(article.getPublishDate(), "未填写日期"))
+                    .append("  ")
+                    .append(getDisplayText(article.getSource(), "未知栏目"))
+                    .append(System.lineSeparator());
+            builder.append("      ")
+                    .append(getDisplayText(article.getTitle(), "未填写标题"))
+                    .append(System.lineSeparator());
         }
+    }
+
+    private static long findMaxCount(Map<String, Long> counts) {
+        long maxCount = 0;
+        for (Long count : counts.values()) {
+            if (count != null && count > maxCount) {
+                maxCount = count;
+            }
+        }
+
+        return maxCount;
+    }
+
+    private static String buildBar(long count, long maxCount) {
+        if (count <= 0 || maxCount <= 0) {
+            return "--";
+        }
+
+        int length = Math.max(1, (int) Math.round(count * 14.0 / maxCount));
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < length; i++) {
+            builder.append('█');
+        }
+
+        return builder.toString();
+    }
+
+    private static String formatIndex(int index) {
+        if (index < 10) {
+            return "0" + index;
+        }
+
+        return String.valueOf(index);
     }
 
     private static String getDisplayText(String text, String defaultText) {
@@ -265,38 +302,35 @@ public class Main {
         return text.trim();
     }
 
-    private static void checkSubscriptionMatches(List<Article> newArticles) {
-        SubscriptionService subscriptionService = new SubscriptionService();
+    private static void checkSubscriptionMatches(SubscriptionService subscriptionService,
+                                                 List<Article> newArticles,
+                                                 List<Article> matchedArticles) {
         List<String> keywords = subscriptionService.getAllKeywords();
 
         System.out.println();
-        System.out.println("订阅关键词校对：");
+        ConsoleUI.printData("订阅关键词校对");
 
         if (keywords.isEmpty()) {
-            System.out.println("当前还没有订阅关键词，可在菜单 3 中添加。");
+            ConsoleUI.printData("当前还没有订阅关键词，可在菜单 3 中添加。");
             return;
         }
 
         if (newArticles.isEmpty()) {
-            System.out.println("本次没有新增文章，所以没有新的订阅命中。");
+            ConsoleUI.printData("本次没有新增文章，所以没有新的订阅命中。");
             return;
         }
 
-        List<Article> matchedArticles = subscriptionService.findMatchedArticles(newArticles);
         if (matchedArticles.isEmpty()) {
-            System.out.println("本次新增文章暂未命中你的订阅关键词。");
+            ConsoleUI.printData("本次新增文章暂未命中订阅关键词。");
             return;
         }
 
-        System.out.println("以下新增文章命中你的订阅关键词：");
-        for (Article article : matchedArticles) {
+        ConsoleUI.printData("以下新增文章命中订阅关键词。");
+        for (int i = 0; i < matchedArticles.size(); i++) {
+            Article article = matchedArticles.get(i);
             List<String> matchedKeywords = subscriptionService.findMatchedKeywords(article);
 
-            System.out.println("命中关键词：" + String.join("、", matchedKeywords));
-            System.out.println("标题：" + article.getTitle());
-            System.out.println("日期：" + article.getPublishDate());
-            System.out.println("链接：" + article.getUrl());
-            System.out.println();
+            ConsoleUI.printArticleCard(article, i + 1, "HIT", "命中词", String.join("、", matchedKeywords));
         }
     }
 
@@ -322,7 +356,7 @@ public class Main {
                     managing = false;
                     break;
                 default:
-                    System.out.println("输入无效，请重新选择。");
+                    ConsoleUI.printWarn("输入无效，请重新选择。");
                     break;
             }
 
@@ -333,58 +367,43 @@ public class Main {
     }
 
     private static void printSubscriptionMenu() {
-        System.out.println("========== 管理我的订阅关键词 ==========");
-        System.out.println("1. 查看订阅关键词");
-        System.out.println("2. 添加订阅关键词");
-        System.out.println("3. 删除订阅关键词");
-        System.out.println("0. 返回主菜单");
-        System.out.println("====================================");
-        System.out.print("请选择：");
+        ConsoleUI.printSubscriptionMenu();
     }
 
     private static void showSubscriptionKeywords(SubscriptionService subscriptionService) {
         List<String> keywords = subscriptionService.getAllKeywords();
-
-        if (keywords.isEmpty()) {
-            System.out.println("当前还没有订阅关键词。");
-            return;
-        }
-
-        System.out.println("当前订阅关键词：");
-        for (String keyword : keywords) {
-            System.out.println("- " + keyword);
-        }
+        ConsoleUI.printSubscriptions(keywords);
     }
 
     private static void addSubscriptionKeyword(Scanner scanner, SubscriptionService subscriptionService) {
-        System.out.print("请输入要添加的订阅关键词：");
+        ConsoleUI.printKeywordPrompt("add");
         String keyword = scanner.nextLine().trim();
 
         if (keyword.isEmpty()) {
-            System.out.println("关键词不能为空，添加失败。");
+            ConsoleUI.printWarn("关键词不能为空，添加失败。");
             return;
         }
 
         if (subscriptionService.addKeyword(keyword)) {
-            System.out.println("已添加订阅关键词：“" + keyword + "”。");
+            ConsoleUI.printOk("已添加订阅关键词：“" + keyword + "”。");
         } else {
-            System.out.println("订阅关键词“" + keyword + "”已存在，不需要重复添加。");
+            ConsoleUI.printWarn("订阅关键词“" + keyword + "”已存在，不需要重复添加。");
         }
     }
 
     private static void deleteSubscriptionKeyword(Scanner scanner, SubscriptionService subscriptionService) {
-        System.out.print("请输入要删除的订阅关键词：");
+        ConsoleUI.printKeywordPrompt("delete");
         String keyword = scanner.nextLine().trim();
 
         if (keyword.isEmpty()) {
-            System.out.println("关键词不能为空，删除失败。");
+            ConsoleUI.printWarn("关键词不能为空，删除失败。");
             return;
         }
 
         if (subscriptionService.deleteKeyword(keyword)) {
-            System.out.println("已删除订阅关键词：“" + keyword + "”。");
+            ConsoleUI.printOk("已删除订阅关键词：“" + keyword + "”。");
         } else {
-            System.out.println("没有找到订阅关键词“" + keyword + "”，删除失败。");
+            ConsoleUI.printWarn("没有找到订阅关键词“" + keyword + "”，删除失败。");
         }
     }
 }

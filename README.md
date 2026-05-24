@@ -60,6 +60,9 @@
 │   ├── service/
 │   │   ├── ArticleService.java
 │   │   └── SubscriptionService.java
+│   ├── ui/
+│   │   ├── ConsoleUI.java
+│   │   └── TerminalStyle.java
 │   └── storage/
 │       └── FileStorage.java
 ├── lib/
@@ -94,6 +97,12 @@
 
 判断新增文章时，程序会读取历史文章，把旧文章链接放入 `Set<String>`，再用本次爬取结果逐条对比。只要文章链接没有出现过，就认为是新增文章。
 
+### 3. 终端式交互界面设计
+
+本项目没有采用传统 GUI，而是使用面向终端的 Pixel Radar CLI 风格。界面设计结合 Claude Code 极简终端感和轻微像素风，通过克制的 ANSI 色彩、面板、卡片和小型 pixel cat 提升控制台交互体验。
+
+`ui` 包只负责展示，包括菜单、提示符、文章卡片、统计报告面板和状态提示。爬取、搜索、订阅、归档、统计等后端业务逻辑仍由 `crawler`、`service`、`storage`、`model` 等包独立负责，界面层不会改变业务规则。
+
 ## 五、运行方式
 
 ### 1. 编译项目
@@ -101,7 +110,7 @@
 在项目根目录下执行：
 
 ```bash
-javac -encoding UTF-8 -cp lib/jsoup-1.22.2.jar -d out src/Main.java src/model/Article.java src/service/ArticleService.java src/service/SubscriptionService.java src/storage/FileStorage.java src/crawler/NoticeCrawler.java src/crawler/BaseCrawler.java src/crawler/NewsCrawler.java src/exception/CrawlException.java src/exception/StorageException.java
+javac -encoding UTF-8 -cp lib/jsoup-1.22.2.jar -d out src/Main.java src/ui/TerminalStyle.java src/ui/ConsoleUI.java src/model/Article.java src/service/ArticleService.java src/service/SubscriptionService.java src/storage/FileStorage.java src/crawler/NoticeCrawler.java src/crawler/BaseCrawler.java src/crawler/NewsCrawler.java src/exception/CrawlException.java src/exception/StorageException.java
 ```
 
 ### 2. 运行项目
