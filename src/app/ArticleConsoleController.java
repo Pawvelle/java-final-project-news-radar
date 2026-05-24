@@ -14,6 +14,7 @@ import java.util.Scanner;
  */
 public class ArticleConsoleController {
     private static final int ARCHIVE_PAGE_SIZE = 10;
+    private static final int SEARCH_PAGE_SIZE = 5;
 
     private final ArticleService articleService;
     private final SubscriptionService subscriptionService;
@@ -61,19 +62,22 @@ public class ArticleConsoleController {
 
         ArticleService.SearchResult result = articleService.searchArticlesByKeyword(keyword);
 
+        System.out.println();
+
         if (result.getTotalCount() == 0) {
-            ConsoleUI.printWarn("暂无历史文章，请先选择菜单 1 爬取最新资讯。");
+            ConsoleUI.printSearchArchiveEmptyState();
             return;
         }
 
         ConsoleUI.printSearchSummary(keyword, result.getMatchedArticles().size(), result.getTotalCount());
 
         if (result.getMatchedArticles().isEmpty()) {
-            ConsoleUI.printWarn("没有找到包含“" + keyword + "”的文章，请尝试更换关键词。");
+            ConsoleUI.printSearchEmptyState(keyword);
             return;
         }
 
-        ConsoleUI.printArticleList(result.getMatchedArticles(), "MATCH");
+        System.out.println();
+        browseSearchResults(scanner, keyword, result.getMatchedArticles());
     }
 
     public void showStatisticsReport() {
@@ -142,6 +146,54 @@ public class ArticleConsoleController {
             int articleNumber = (result.getCurrentPage() - 1) * ARCHIVE_PAGE_SIZE + i + 1;
             ConsoleUI.printArticleCard(article, articleNumber, "ARCHIVE");
         }
+    }
+
+    private void browseSearchResults(Scanner scanner, String keyword, List<Article> articles) {
+        int pageNumber = 1;
+        boolean browsing = true;
+
+        while (browsing) {
+            int totalPages = calculateTotalPages(articles.size(), SEARCH_PAGE_SIZE);
+            int startIndex = (pageNumber - 1) * SEARCH_PAGE_SIZE;
+            int endIndex = Math.min(startIndex + SEARCH_PAGE_SIZE, articles.size());
+
+            ConsoleUI.printSearchResultHeader(keyword, articles.size(), pageNumber, totalPages);
+            ConsoleUI.printSearchResultList(articles.subList(startIndex, endIndex), keyword, startIndex + 1);
+            ConsoleUI.printSearchResultPrompt();
+
+            String command = scanner.nextLine().trim().toLowerCase();
+
+            switch (command) {
+                case "n":
+                    if (pageNumber < totalPages) {
+                        pageNumber++;
+                    } else {
+                        ConsoleUI.printWarn("已经是最后一页。");
+                    }
+                    break;
+                case "p":
+                    if (pageNumber > 1) {
+                        pageNumber--;
+                    } else {
+                        ConsoleUI.printWarn("已经是第一页。");
+                    }
+                    break;
+                case "q":
+                    browsing = false;
+                    break;
+                default:
+                    ConsoleUI.printWarn("输入无效，请输入 n、p 或 q。");
+                    break;
+            }
+
+            if (browsing) {
+                System.out.println();
+            }
+        }
+    }
+
+    private int calculateTotalPages(int totalCount, int pageSize) {
+        return (totalCount + pageSize - 1) / pageSize;
     }
 
     private void checkSubscriptionMatches(List<Article> newArticles, List<Article> matchedArticles) {

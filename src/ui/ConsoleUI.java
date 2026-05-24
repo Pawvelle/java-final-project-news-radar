@@ -4,12 +4,13 @@ import model.Article;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 控制台展示层，集中负责 Pixel Radar CLI 的所有输出样式。
  */
 public final class ConsoleUI {
-    private static final int PANEL_WIDTH = 46;
+    private static final int PANEL_WIDTH = 58;
 
     private ConsoleUI() {
     }
@@ -140,6 +141,11 @@ public final class ConsoleUI {
      * 打印搜索输入提示符。
      */
     public static void printSearchPrompt() {
+        printTitledTop("关键词搜索");
+        printBoxLine("输入你想查找的校园资讯关键词");
+        printBoxLine("检索范围       : 标题 / 摘要 / 来源栏目");
+        printBoxLine("推荐关键词     : 奖学金、放假、考试、招聘、讲座");
+        printPlainBottom();
         System.out.print(TerminalStyle.highlight("radar/search > "));
     }
 
@@ -147,11 +153,98 @@ public final class ConsoleUI {
      * 打印搜索摘要面板。
      */
     public static void printSearchSummary(String keyword, int matchedCount, int archiveTotal) {
-        printTitledTop("搜索结果");
+        printTitledTop("Search Report");
         printBoxLine("关键词         : " + getDisplayText(keyword, "未填写关键词"));
-        printBoxLine("匹配结果       : " + matchedCount);
-        printBoxLine("归档总数       : " + archiveTotal);
+        printBoxLine("匹配结果       : " + matchedCount + " / " + archiveTotal);
+        printBoxLine("命中率         : " + formatPercent(matchedCount, archiveTotal));
         printPlainBottom();
+    }
+
+    /**
+     * 打印关键词搜索的空归档状态。
+     */
+    public static void printSearchArchiveEmptyState() {
+        printTitledTop("历史归档为空");
+        printBoxLine("还没有可供搜索的历史文章");
+        printBoxLine("建议操作       : 先选择菜单 1 爬取最新资讯");
+        printPlainBottom();
+    }
+
+    /**
+     * 打印关键词搜索无匹配状态。
+     */
+    public static void printSearchEmptyState(String keyword) {
+        printTitledTop("未找到匹配结果");
+        printBoxLine("没有找到包含“" + getDisplayText(keyword, "未填写关键词") + "”的历史文章");
+        printBoxLine("可以尝试       : 换一个短词 / 先爬取最新资讯 / 查看归档");
+        printPlainBottom();
+    }
+
+    /**
+     * 打印关键词搜索结果列表。
+     */
+    public static void printSearchResultList(List<Article> articles, String keyword) {
+        printSearchResultList(articles, keyword, 1);
+    }
+
+    /**
+     * 打印带起始序号的关键词搜索结果列表。
+     */
+    public static void printSearchResultList(List<Article> articles, String keyword, int startIndex) {
+        if (articles == null || articles.isEmpty()) {
+            printSearchEmptyState(keyword);
+            return;
+        }
+
+        int safeStartIndex = Math.max(1, startIndex);
+        for (int i = 0; i < articles.size(); i++) {
+            printSearchResultCard(articles.get(i), safeStartIndex + i, keyword);
+        }
+    }
+
+    /**
+     * 打印关键词搜索专用文章卡片。
+     */
+    public static void printSearchResultCard(Article article, int index, String keyword) {
+        printArticleTop("MATCH #" + formatIndex(index), "MATCH");
+
+        if (article == null) {
+            printBoxLine("未填写标题");
+            printPlainBottom();
+            return;
+        }
+
+        printBoxLine(getDisplayText(article.getTitle(), "未填写标题"));
+        printBoxLine(getDisplayText(article.getSource(), "未知栏目")
+                + " · " + getDisplayText(article.getPublishDate(), "未填写日期"));
+        printBoxLine("命中位置       : " + findMatchedFields(article, keyword));
+
+        String summary = getDisplayText(article.getSummary(), "");
+        if (!summary.isEmpty()) {
+            printBoxLine("摘要           : " + summary);
+        }
+
+        printBoxLine("链接           : " + getDisplayText(article.getUrl(), "未填写链接"));
+        printPlainBottom();
+    }
+
+    /**
+     * 打印搜索结果分页头部。
+     */
+    public static void printSearchResultHeader(String keyword, int totalCount, int currentPage, int totalPages) {
+        printTitledTop("命中文章");
+        printBoxLine("关键词         : " + getDisplayText(keyword, "未填写关键词"));
+        printBoxLine("命中总数       : " + totalCount);
+        printBoxLine("当前页码       : " + currentPage + " / " + totalPages);
+        printPlainBottom();
+    }
+
+    /**
+     * 打印搜索结果分页提示符。
+     */
+    public static void printSearchResultPrompt() {
+        System.out.println(TerminalStyle.muted("  命令：n 下一页 / p 上一页 / q 返回主菜单"));
+        System.out.print(TerminalStyle.highlight("radar/search/result > "));
     }
 
     /**
@@ -301,11 +394,6 @@ public final class ConsoleUI {
             return;
         }
 
-        if (value.startsWith("Link : ") || value.startsWith("链接 : ")) {
-            System.out.println(TerminalStyle.muted("│ ") + value);
-            return;
-        }
-
         for (String line : wrapDisplayText(value, PANEL_WIDTH)) {
             System.out.println(TerminalStyle.muted("│ ") + padDisplayRight(line, PANEL_WIDTH)
                     + TerminalStyle.muted(" │"));
@@ -341,6 +429,43 @@ public final class ConsoleUI {
         }
 
         return builder.toString();
+    }
+
+    private static String formatPercent(int value, int total) {
+        if (total <= 0) {
+            return "0.0%";
+        }
+
+        double percent = value * 100.0 / total;
+        return String.format(Locale.ROOT, "%.1f%%", percent);
+    }
+
+    private static String findMatchedFields(Article article, String keyword) {
+        String lowerKeyword = getDisplayText(keyword, "").toLowerCase(Locale.ROOT);
+        if (article == null || lowerKeyword.isEmpty()) {
+            return "未定位";
+        }
+
+        List<String> fields = new ArrayList<>();
+        if (containsText(article.getTitle(), lowerKeyword)) {
+            fields.add("标题");
+        }
+        if (containsText(article.getSummary(), lowerKeyword)) {
+            fields.add("摘要");
+        }
+        if (containsText(article.getSource(), lowerKeyword)) {
+            fields.add("来源栏目");
+        }
+
+        if (fields.isEmpty()) {
+            return "未定位";
+        }
+
+        return String.join(" / ", fields);
+    }
+
+    private static boolean containsText(String text, String lowerKeyword) {
+        return text != null && text.toLowerCase(Locale.ROOT).contains(lowerKeyword);
     }
 
     private static List<String> wrapDisplayText(String text, int width) {
