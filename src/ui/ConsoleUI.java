@@ -31,7 +31,7 @@ public final class ConsoleUI {
      */
     public static void printPixelCatOnline() {
         System.out.println(TerminalStyle.muted("  /\\_/\\"));
-        System.out.println(TerminalStyle.info(" ( o.o )  像素猫已上线"));
+        System.out.println(TerminalStyle.muted(" ( o.o )  ") + TerminalStyle.info("像素猫已上线"));
         System.out.println(TerminalStyle.muted("  > ^ <"));
     }
 
