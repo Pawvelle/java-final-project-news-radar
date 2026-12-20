@@ -3,7 +3,6 @@ package dev.pawvelle.newsradar.cli;
 import dev.pawvelle.newsradar.Messages;
 import dev.pawvelle.newsradar.config.ConfigException;
 import dev.pawvelle.newsradar.config.SourceDefinition;
-import dev.pawvelle.newsradar.config.SourceType;
 import dev.pawvelle.newsradar.domain.Article;
 import dev.pawvelle.newsradar.domain.CrawlReport;
 import dev.pawvelle.newsradar.domain.SortKey;
@@ -15,7 +14,6 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Scanner;
 
@@ -30,7 +28,9 @@ public final class CommandLine {
             console.help();
             return 2;
         }
-        Console console = new Console(out, err, colorEnabled(options, out));
+        boolean tty = out == System.out && System.console() != null;
+        boolean color = tty && !options.noColor() && System.getenv("NO_COLOR") == null;
+        Console console = new Console(out, err, color, tty);
         if (options.help() || "help".equals(options.command())) {
             console.help();
             return 0;
@@ -77,9 +77,14 @@ public final class CommandLine {
 
     private static int crawl(Arguments options, Radar radar, Console console) {
         expectNoPositionals(options);
-        CrawlReport report = radar.crawl(options.flags().get("source"));
-        console.crawl(report, radar.matches(report.newArticles()));
-        return report.hasFailure() ? 1 : 0;
+        String sourceId = options.flags().get("source");
+        int count = sourceId == null
+                ? (int) radar.sources().stream().filter(SourceDefinition::enabled).count()
+                : 1;
+        CrawlReport[] report = new CrawlReport[1];
+        console.spin("正在扫描 " + count + " 个资讯源", () -> report[0] = radar.crawl(sourceId));
+        console.crawl(report[0], radar.matches(report[0].newArticles()));
+        return report[0].hasFailure() ? 1 : 0;
     }
 
     private static int list(Arguments options, Radar radar, Console console) {
@@ -136,7 +141,7 @@ public final class CommandLine {
                 if (args.size() != 1) {
                     throw new UsageException("sources add 通过选项传入字段。");
                 }
-                SourceDefinition source = sourceFrom(options.flags());
+                SourceDefinition source = SourceSpecs.fromFlags(options.flags());
                 radar.addSource(source);
                 console.info("已添加 " + source.id());
                 yield 0;
@@ -177,49 +182,10 @@ public final class CommandLine {
         return 0;
     }
 
-    private static SourceDefinition sourceFrom(Map<String, String> flags) {
-        SourceType type = SourceType.parse(required(flags, "type"));
-        String item = flags.getOrDefault("item", "");
-        if (type == SourceType.HTML && item.isBlank()) {
-            throw new UsageException("HTML 资讯源需要 --item。");
-        }
-        String title = flags.getOrDefault("title", "a");
-        String link = flags.getOrDefault("link", title);
-        boolean fetchDetail = flags.containsKey("fetch-detail")
-                ? Boolean.parseBoolean(flags.get("fetch-detail"))
-                : type == SourceType.HTML;
-        boolean enabled = !flags.containsKey("enabled") || Boolean.parseBoolean(flags.get("enabled"));
-        int maxPages = flags.containsKey("max-pages") ? positive(flags.get("max-pages"), "max-pages") : 1;
-        return new SourceDefinition(
-                required(flags, "id"),
-                required(flags, "name"),
-                type,
-                enabled,
-                required(flags, "url"),
-                flags.getOrDefault("pagination", ""),
-                maxPages,
-                item,
-                title,
-                link,
-                flags.getOrDefault("date", ""),
-                flags.getOrDefault("content", ""),
-                flags.getOrDefault("detail", ""),
-                fetchDetail
-        );
-    }
-
     private static void expectNoPositionals(Arguments options) {
         if (!options.positionals().isEmpty()) {
             throw new UsageException("这个命令不接受多余参数。");
         }
-    }
-
-    private static String required(Map<String, String> flags, String name) {
-        String value = flags.get(name);
-        if (value == null || value.isBlank()) {
-            throw new UsageException("缺少 --" + name);
-        }
-        return value;
     }
 
     private static int positive(String raw, String name) {
@@ -256,10 +222,4 @@ public final class CommandLine {
         throw new UsageException("排序只支持 relevance 或 date。");
     }
 
-    private static boolean colorEnabled(Arguments options, PrintStream out) {
-        return !options.noColor()
-                && System.getenv("NO_COLOR") == null
-                && out == System.out
-                && System.console() != null;
-    }
 }

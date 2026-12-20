@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PresentationTest {
@@ -37,6 +38,27 @@ class PresentationTest {
         }
         assertTrue(table.contains("..."));
         assertTrue(lines[2].endsWith("放假通知") || lines[2].contains("放假通知"));
+    }
+
+    @Test
+    void welcomeCardAndMascotKeepAStableWidth() {
+        for (String[] frame : WelcomeCard.FRAMES) {
+            assertEquals(WelcomeCard.MASCOT_WIDTH, DisplayWidth.width(frame[0]));
+            assertEquals(WelcomeCard.MASCOT_WIDTH, DisplayWidth.width(frame[1]));
+            assertEquals(WelcomeCard.MASCOT_WIDTH, DisplayWidth.width(frame[2]));
+        }
+        List<String> card = WelcomeCard.render(2, "1.0.0", "config/sources.json", "data/news-radar.db", 2, 27, false);
+        int width = DisplayWidth.width(card.get(0));
+        for (String line : card) {
+            assertEquals(width, DisplayWidth.width(line), line);
+        }
+        String drawn = String.join("\n", card);
+        assertTrue(drawn.contains("News Radar"));
+        assertTrue(drawn.contains("资讯雷达"));
+        assertTrue(drawn.contains("▐▛█  █▜▌"));
+        assertTrue(drawn.contains("/crawl"));
+        assertTrue(drawn.contains("2 个来源已启用"));
+        assertFalse(drawn.contains("\u001B"));
     }
 
     @Test

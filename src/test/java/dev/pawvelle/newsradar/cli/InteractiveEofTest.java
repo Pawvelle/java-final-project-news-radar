@@ -28,11 +28,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class InteractiveEofTest {
     @Test
     void exitsCleanlyWhenInputEnds() {
-        for (String input : List.of("", "0\n", "4\n", "2\n", "5\n4\n")) {
+        for (String input : List.of("", "/exit\n", "/quit\n", "/help\n", "/stats\n", "/list\n", "奖学金\n")) {
             String output = run(input);
             assertTrue(output.contains("资讯雷达"), input);
+            assertTrue(output.contains("❯"), input);
             assertTrue(output.contains("再见。"), input);
             assertFalse(output.contains("Exception"), input);
+            assertFalse(output.contains("\u001B"), input);
         }
     }
 
@@ -117,6 +119,16 @@ class InteractiveEofTest {
         @Override
         public Path export(String format, Path out) {
             return Path.of("data", "news-radar.md");
+        }
+
+        @Override
+        public Path configPath() {
+            return Path.of("config", "sources.json");
+        }
+
+        @Override
+        public Path databasePath() {
+            return Path.of("data", "news-radar.db");
         }
 
         @Override

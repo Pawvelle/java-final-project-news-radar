@@ -40,6 +40,10 @@ public interface Radar extends AutoCloseable {
 
     Path export(String format, Path out);
 
+    Path configPath();
+
+    Path databasePath();
+
     @Override
     void close();
 }

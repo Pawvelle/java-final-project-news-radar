@@ -43,9 +43,9 @@ public final class Table {
         builder.append('\n');
         for (int index = 0; index < columns; index++) {
             if (index > 0) {
-                builder.append("-+-");
+                builder.append("─┼─");
             }
-            builder.append("-".repeat(widths[index]));
+            builder.append("─".repeat(widths[index]));
         }
         for (List<String> row : safeRows) {
             builder.append('\n');

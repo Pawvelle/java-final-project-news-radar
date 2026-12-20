@@ -43,6 +43,7 @@ public final class RadarService implements Radar {
     private final CrawlService crawlService;
     private final ExportService exportService;
     private final Clock clock;
+    private final Path databasePath;
 
     public RadarService(ConfigStore configStore,
                         SqliteDatabase database,
@@ -51,7 +52,8 @@ public final class RadarService implements Radar {
                         CrawlLogRepository logs,
                         CrawlService crawlService,
                         ExportService exportService,
-                        Clock clock) {
+                        Clock clock,
+                        Path databasePath) {
         this.configStore = configStore;
         this.database = database;
         this.articles = articles;
@@ -60,6 +62,7 @@ public final class RadarService implements Radar {
         this.crawlService = crawlService;
         this.exportService = exportService;
         this.clock = clock == null ? Clock.systemUTC() : clock;
+        this.databasePath = databasePath == null ? Path.of("data", "news-radar.db") : databasePath;
     }
 
     public static RadarService open(Path configPath, Path databaseOverride) {
@@ -89,7 +92,8 @@ public final class RadarService implements Radar {
                 new CrawlLogRepository(sqlite),
                 crawlService,
                 new ExportService(),
-                Clock.systemUTC()
+                Clock.systemUTC(),
+                database
         );
     }
 
@@ -227,6 +231,17 @@ public final class RadarService implements Radar {
             case "json" -> exportService.json(all, target);
             default -> throw new ConfigException("导出格式只支持 md 或 json。");
         };
+    }
+
+    @Override
+    public Path configPath() {
+        Path path = configStore.path();
+        return path == null ? Path.of("config", "sources.json") : path;
+    }
+
+    @Override
+    public Path databasePath() {
+        return databasePath;
     }
 
     @Override

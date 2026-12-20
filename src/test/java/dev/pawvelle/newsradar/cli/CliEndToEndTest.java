@@ -41,7 +41,9 @@ class CliEndToEndTest {
                 """.formatted(database.toString().replace("\\", "\\\\")), StandardCharsets.UTF_8);
         Outcome eof = run(config, database, "", "");
         assertEquals(0, eof.code());
+        assertTrue(eof.stdout().contains("News Radar"));
         assertTrue(eof.stdout().contains("再见。"));
+        assertFalse(eof.stdout().contains("\u001B"));
         assertFalse(eof.stderr().contains("Exception"));
     }
 
@@ -148,7 +150,9 @@ class CliEndToEndTest {
                 """.formatted(database.toString().replace("\\", "\\\\")), StandardCharsets.UTF_8);
         Outcome outcome = run(config, database, "", "crawl");
         assertEquals(1, outcome.code());
-        assertTrue(outcome.stdout().contains("失败"));
+        assertTrue(outcome.stdout().contains("✗"));
+        assertTrue(outcome.stdout().contains("已入库"));
+        assertFalse(outcome.stdout().contains("\u001B"));
         assertFalse(outcome.stdout().contains("Exception in thread"));
         assertFalse(outcome.stderr().contains("Exception in thread"));
     }

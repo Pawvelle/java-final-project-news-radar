@@ -17,26 +17,42 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class Console {
-    private static final String ACCENT = "\u001B[33m";
+    static final String ACCENT_CODE = "\u001B[38;5;173m";
     private static final String RESET = "\u001B[0m";
+    private static final String DIM_CODE = "\u001B[90m";
+    private static final String GREEN_CODE = "\u001B[38;5;108m";
+    private static final String RED_CODE = "\u001B[38;5;167m";
+    private static final String BOLD = "\u001B[1m";
+    private static final String[] STARS = {"·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"};
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
 
     private final PrintStream out;
     private final PrintStream err;
     private final boolean color;
+    private final boolean tty;
 
     public Console(PrintStream out, PrintStream err, boolean color) {
+        this(out, err, color, false);
+    }
+
+    public Console(PrintStream out, PrintStream err, boolean color, boolean tty) {
         this.out = out;
         this.err = err;
         this.color = color;
+        this.tty = tty;
+    }
+
+    public boolean animated() {
+        return tty && color;
     }
 
     public void help() {
         out.println("""
-                资讯雷达
+                News Radar
 
                 用法
                   news-radar [选项] [命令]
@@ -65,32 +81,108 @@ public final class Console {
                   stats
                   export [--format md|json] [--out <文件>]
 
-                不带命令时进入交互模式。多个搜索关键词需同时出现。Ctrl+D 退出。
+                不带命令时进入交互模式。直接输入关键词即搜索，/help 查看斜杠命令。Ctrl+D 退出。
                 设置环境变量 NO_COLOR 时不使用颜色。
                 """);
     }
 
-    public void banner() {
-        out.println("资讯雷达");
-        out.println("抓取 RSS 与网页列表，本地归档、检索和订阅。");
+    public void welcome(String version, String config, String database, int enabled, int articles) {
+        int frames = animated() ? WelcomeCard.FRAMES.length : 1;
+        int start = animated() ? 0 : WelcomeCard.FRAMES.length - 1;
+        List<String> drawn = List.of();
+        for (int step = 0; step < frames; step++) {
+            if (!drawn.isEmpty()) {
+                out.print("\u001B[" + drawn.size() + "A\u001B[1G");
+            }
+            drawn = WelcomeCard.render(start + step, version, config, database, enabled, articles, color);
+            for (String line : drawn) {
+                out.println(line);
+            }
+            out.flush();
+            if (animated() && step + 1 < frames) {
+                pause();
+            }
+        }
         out.println();
     }
 
-    public void mainMenu() {
-        out.println("  1  爬取");
-        out.println("  2  文章");
-        out.println("  3  搜索");
-        out.println("  4  订阅");
-        out.println("  5  资讯源");
-        out.println("  6  统计");
-        out.println("  7  导出");
-        out.println("  0  退出");
+    public void inputArea(String hint) {
+        out.println(dim("────────"));
+        out.println(accent("❯ "));
+        out.println(dim(hint));
+        if (tty) {
+            out.print("\u001B[1A\u001B[3G");
+            out.flush();
+        }
     }
 
-    public void subMenu(String title, String... items) {
-        out.println(title);
-        for (String item : items) {
-            out.println(item);
+    public void slashHelp() {
+        String[][] rows = {
+                {"/crawl [标识]", "抓取已启用的来源"},
+                {"/list [页]", "按页列出文章"},
+                {"/search 关键词", "多个词同时匹配"},
+                {"/show 编号", "查看正文"},
+                {"/sources", "查看来源"},
+                {"/sources enable", "启用一个来源"},
+                {"/sources disable", "停用一个来源"},
+                {"/sub add 关键词", "添加订阅"},
+                {"/sub remove 关键词", "删除订阅"},
+                {"/stats", "查看统计"},
+                {"/export [md|json]", "导出归档"},
+                {"/clear", "清屏"},
+                {"/exit", "退出"}
+        };
+        out.println();
+        for (String[] row : rows) {
+            out.println("  " + DisplayWidth.padRight(row[0], 22) + "  " + dim(row[1]));
+        }
+        out.println();
+        out.println(dim("  不带斜杠的文字会直接搜索。输入文章编号可打开正文。"));
+        out.println();
+    }
+
+    public void clearScreen() {
+        if (!tty) {
+            return;
+        }
+        out.print("\u001B[H\u001B[2J");
+        out.flush();
+    }
+
+    public void spin(String label, Runnable task) {
+        if (!animated()) {
+            task.run();
+            return;
+        }
+        AtomicReference<RuntimeException> failure = new AtomicReference<>();
+        Thread worker = Thread.startVirtualThread(() -> {
+            try {
+                task.run();
+            } catch (RuntimeException ex) {
+                failure.set(ex);
+            }
+        });
+        long started = System.nanoTime();
+        int frame = 0;
+        try {
+            while (worker.isAlive()) {
+                String star = STARS[frame % STARS.length];
+                String seconds = String.format(Locale.ROOT, "%.1f", nanosToSeconds(System.nanoTime() - started));
+                String text = " " + label + "… (" + seconds + "s)";
+                out.print("\r\u001B[2K" + accent(star) + (frame % 2 == 0 ? dim(text) : text));
+                out.flush();
+                frame++;
+                worker.join(90);
+            }
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            worker.interrupt();
+            throw new IllegalStateException("抓取被中断", ex);
+        }
+        out.print("\r\u001B[2K");
+        out.flush();
+        if (failure.get() != null) {
+            throw failure.get();
         }
     }
 
@@ -103,35 +195,38 @@ public final class Console {
         out.println(message);
     }
 
+    public void success(String message) {
+        out.println(green("✓ ") + message);
+    }
+
     public void error(String message) {
-        err.println(accent(message));
+        err.println(red("✗ ") + message);
     }
 
     public void crawl(CrawlReport report, List<SubscriptionMatch> matches) {
-        out.println("新增 " + accentIf(report.newCount() > 0, Integer.toString(report.newCount()))
-                + "    耗时 " + duration(report.duration()));
         out.println();
         for (SourceCrawlResult result : report.results()) {
-            String name = DisplayWidth.padRight(result.sourceName(), 24);
+            out.println(accent("⏺ ") + "抓取 " + result.sourceName());
             if (result.success()) {
-                out.println(name + "  抓取 " + result.fetchedCount()
-                        + "    新增 " + accentIf(result.newCount() > 0, Integer.toString(result.newCount()))
-                        + "    " + duration(result.duration()));
+                String added = result.newCount() > 0
+                        ? accent(Integer.toString(result.newCount()))
+                        : Integer.toString(result.newCount());
+                out.println(dim("  ⎿  ") + "抓到 " + result.fetchedCount() + " 篇 · 新增 " + added
+                        + " 篇 · " + duration(result.duration()));
             } else {
-                String partial = result.newCount() > 0 ? "    已入库 " + result.newCount() : "";
-                out.println(name + "  " + accent("失败") + partial + "    " + result.error());
+                String partial = " （已入库 " + result.newCount() + "）";
+                out.println(dim("  ⎿  ") + red("✗ ") + result.error() + dim(partial));
             }
         }
         out.println();
         if (matches.isEmpty()) {
-            out.println("订阅命中  0");
+            out.println(dim("订阅命中  0"));
             return;
         }
-        out.println(accent("订阅命中  " + matches.size()));
+        out.println(accent("⏺ ") + "订阅命中");
         for (SubscriptionMatch match : matches) {
-            out.println(accent("  " + match.article().id()
-                    + "  " + String.join("、", match.keywords())
-                    + "  " + match.article().title()));
+            out.println(dim("  ⎿  ") + accent(match.article().id() + "  "
+                    + String.join("、", match.keywords()) + "  " + match.article().title()));
         }
     }
 
@@ -140,9 +235,10 @@ public final class Console {
             out.println("还没有文章。");
             return;
         }
-        out.println(articleTable(page.articles(), List.of()));
         out.println();
-        out.println("第 " + page.page() + "/" + page.totalPages() + " 页，共 " + page.total() + " 篇");
+        printTable(articleTable(page.articles(), List.of()));
+        out.println();
+        out.println(dim("第 " + page.page() + "/" + page.totalPages() + " 页，共 " + page.total() + " 篇"));
     }
 
     public void search(List<SearchHit> hits, int total, int page, int pages, List<String> keywords) {
@@ -154,23 +250,28 @@ public final class Console {
         for (SearchHit hit : hits) {
             articles.add(hit.article());
         }
-        out.println("结果  " + total);
-        out.println(articleTable(articles, keywords));
         out.println();
-        out.println("第 " + page + "/" + pages + " 页");
+        out.println("结果  " + total);
+        printTable(articleTable(articles, keywords));
+        if (pages > 1) {
+            out.println();
+            out.println(dim("第 " + page + "/" + pages + " 页"));
+        }
     }
 
     public void article(Article article, List<String> keywords) {
-        out.println(article.id() + "  " + highlight(article.title(), keywords));
-        out.println("日期  " + (article.publishDate() == null ? "" : article.publishDate()));
-        out.println("来源  " + article.sourceName());
-        out.println("链接  " + article.canonicalUrl());
+        out.println();
+        out.println(bold(highlight(article.title(), keywords)));
+        String date = article.publishDate() == null ? "—" : article.publishDate().toString();
+        out.println(dim(date + "  ·  " + article.sourceName()));
+        out.println(dim(article.canonicalUrl()));
         out.println();
         out.println("摘要");
         out.println(highlight(article.summary().isBlank() ? "（无）" : article.summary(), keywords));
         out.println();
         out.println("正文");
         out.println(highlight(article.body().isBlank() ? "（无）" : article.body(), keywords));
+        out.println();
     }
 
     public void sources(List<SourceDefinition> sources) {
@@ -188,7 +289,9 @@ public final class Console {
                     source.name()
             ));
         }
-        out.println(Table.render(headers, rows, new boolean[]{false, false, false, false}, width(), 3));
+        out.println();
+        printTable(Table.render(headers, rows, new boolean[]{false, false, false, false}, width(), 3));
+        out.println();
     }
 
     public void subscriptions(List<String> keywords) {
@@ -196,12 +299,15 @@ public final class Console {
             out.println("还没有订阅关键词。");
             return;
         }
+        out.println();
         for (String keyword : keywords) {
-            out.println(keyword);
+            out.println("  " + keyword);
         }
+        out.println();
     }
 
     public void stats(StatsReport report) {
+        out.println();
         out.println("文章    " + report.articleCount());
         out.println("资讯源  " + report.sourceCount());
         out.println("订阅    " + report.subscriptionCount());
@@ -209,13 +315,13 @@ public final class Console {
             out.println("最近爬取  还没有");
         } else {
             StatsReport.LastCrawl last = report.lastCrawl();
-            String state = last.success() ? "成功" : accent("有失败");
+            String state = last.success() ? green("✓") : red("✗");
             out.println("最近爬取  " + TIME.format(last.finishedAt()) + "  " + state + "  新增 " + last.newCount());
         }
         out.println();
         out.println("来源");
         if (report.sources().isEmpty()) {
-            out.println("  （无）");
+            out.println(dim("  （无）"));
         }
         for (StatsReport.SourceCount source : report.sources()) {
             out.println("  " + DisplayWidth.padRight(source.name(), 28) + "  " + source.count());
@@ -223,7 +329,7 @@ public final class Console {
         out.println();
         out.println("订阅");
         if (report.keywords().isEmpty()) {
-            out.println("  （无）");
+            out.println(dim("  （无）"));
         }
         for (StatsReport.KeywordCount keyword : report.keywords()) {
             String count = keyword.count() > 0 ? accent(Long.toString(keyword.count())) : "0";
@@ -232,10 +338,23 @@ public final class Console {
         out.println();
         out.println("最近文章");
         if (report.recent().isEmpty()) {
-            out.println("  （无）");
+            out.println(dim("  （无）"));
+            out.println();
             return;
         }
-        out.println(articleTable(report.recent(), List.of()));
+        printTable(articleTable(report.recent(), List.of()));
+        out.println();
+    }
+
+    private void printTable(String table) {
+        String[] lines = table.split("\n", -1);
+        for (String line : lines) {
+            if (line.indexOf('┼') >= 0) {
+                out.println(dim(line));
+            } else {
+                out.println(line);
+            }
+        }
     }
 
     private String articleTable(List<Article> articles, List<String> keywords) {
@@ -249,7 +368,7 @@ public final class Console {
                     article.title()
             ));
         }
-        String open = color ? ACCENT : "";
+        String open = color ? ACCENT_CODE : "";
         String close = color ? RESET : "";
         return Table.render(
                 headers,
@@ -268,18 +387,39 @@ public final class Console {
         if (!color || keywords == null || keywords.isEmpty()) {
             return text;
         }
-        return Highlighter.highlight(text, keywords, ACCENT, RESET);
+        return Highlighter.highlight(text, keywords, ACCENT_CODE, RESET);
     }
 
     private String accent(String text) {
-        if (!color) {
-            return text;
-        }
-        return ACCENT + text + RESET;
+        return color ? ACCENT_CODE + text + RESET : text;
     }
 
-    private String accentIf(boolean condition, String text) {
-        return condition ? accent(text) : text;
+    private String dim(String text) {
+        return color ? DIM_CODE + text + RESET : text;
+    }
+
+    private String green(String text) {
+        return color ? GREEN_CODE + text + RESET : text;
+    }
+
+    private String red(String text) {
+        return color ? RED_CODE + text + RESET : text;
+    }
+
+    private String bold(String text) {
+        return color ? BOLD + text + RESET : text;
+    }
+
+    private static void pause() {
+        try {
+            Thread.sleep(200);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static double nanosToSeconds(long nanos) {
+        return Math.max(0, nanos) / 1_000_000_000.0;
     }
 
     private static String duration(Duration duration) {

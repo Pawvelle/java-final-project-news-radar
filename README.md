@@ -32,7 +32,24 @@ java -jar target/news-radar.jar --help
 java -jar target/news-radar.jar
 ```
 
-不带命令时进入交互菜单。`Ctrl+D` 或输入 `0` 退出。直接执行子命令则适合脚本和定时任务：
+不带命令时进入交互模式。启动时会先画一张欢迎卡片和半块字符人偶；在真正的终端里，人偶会轻轻闪两下，抓取时则用星芒转动。管道、`NO_COLOR` 和 `--no-color` 下这些动画会自动关掉。
+
+输入区是一条横线和 `❯`。直接打关键词就搜索，斜杠命令如下：
+
+```text
+/crawl [标识]          抓取已启用的来源
+/list [页]             按页列出文章
+/search 关键词         多个词同时匹配
+/show 编号             查看正文
+/sources               查看来源，后面可接 enable、disable、add
+/sub add 关键词        添加订阅，remove 则删除
+/stats                 查看统计
+/export [md|json]      导出归档
+/help                  查看命令
+/exit                  退出，Ctrl+D 同样退出
+```
+
+子命令适合脚本和定时任务：
 
 ```bash
 java -jar target/news-radar.jar crawl
