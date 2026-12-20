@@ -17,9 +17,10 @@ class ProjectRulesTest {
             "课程" + "设计",
             "期末" + "项目",
             "Pixel" + " Radar",
-            "像素" + "猫",
             "命中" + "率"
     );
+
+    private static final String ASCII_CAT = "/" + "\\" + "_" + "/" + "\\";
 
     @Test
     void removesCourseworkBranding() throws IOException {
@@ -41,6 +42,7 @@ class ProjectRulesTest {
                         for (String phrase : FORBIDDEN) {
                             assertTrue(!text.contains(phrase), path + " 仍包含 " + phrase);
                         }
+                        assertTrue(!text.contains(ASCII_CAT), path + " 仍包含旧的字符猫");
                     });
         }
     }

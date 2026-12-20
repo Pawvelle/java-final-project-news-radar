@@ -6,27 +6,39 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 启动欢迎卡片。人偶用半块字符拼成一只小型雷达，和旧的字符猫不是同一套图形。
+ * 启动欢迎卡片。半块字符拼成的小猫，耳朵、眼睛和爪子都落在固定宽度里。
  */
 final class WelcomeCard {
     static final int MASCOT_WIDTH = 11;
     private static final int LEFT = 26;
+    static final String ROSE = "\u001B[38;5;211m";
+    static final String BLUSH = "\u001B[38;5;218m";
+    static final String GRAY = "\u001B[38;5;245m";
 
     static final String[][] FRAMES = {
             {
-                    "     ▄     ",
-                    "  ▐▛███▜▌  ",
-                    "   ▘▄▄▄▝   "
+                    "   ▄▀▀▄    ",
+                    "  ▐█▀▀█▌   ",
+                    "   ▀▄▄▀    ",
+                    "   ▘   ▝   "
             },
             {
-                    "   ▄▀▄     ",
-                    " ▐▛█▀▀█▜▌  ",
-                    "  ▝▀▄▄▄▀▘  "
+                    "   ▄▀▀▄    ",
+                    "  ▐█  █▌   ",
+                    "   ▀▄▄▀    ",
+                    "   ▘   ▝   "
             },
             {
-                    "   ▄▀▄     ",
-                    " ▐▛█  █▜▌  ",
-                    "  ▝▀███▀▘  "
+                    "  ▄ ▀▀▄    ",
+                    "  ▐█  █▌   ",
+                    "   ▀▄▄▀    ",
+                    "   ▘   ▝   "
+            },
+            {
+                    "   ▄▀▀▄    ",
+                    "  ▐█▄▄█▌   ",
+                    "   ▀██▀    ",
+                    "   ▘▀ ▝    "
             }
     };
 
@@ -42,7 +54,7 @@ final class WelcomeCard {
                                boolean color) {
         String[] mascot = FRAMES[Math.floorMod(frame, FRAMES.length)];
         List<String> left = new ArrayList<>();
-        left.add(paint(" 资讯雷达", color ? Style.ACCENT : Style.PLAIN, color));
+        left.add(paint(" 资讯雷达", color ? Style.BLUSH : Style.PLAIN, color));
         for (String line : mascot) {
             left.add(paint(line, color ? Style.ACCENT : Style.PLAIN, color));
         }
@@ -68,7 +80,7 @@ final class WelcomeCard {
             right.add("");
         }
 
-        String title = "─── News Radar v" + version + " ";
+        String title = "─── News Radar · 资讯雷达 v" + version + " ";
         int inner = Math.max(LEFT + 3 + 28, DisplayWidth.width(title) + 3);
         int rightWidth = inner - LEFT - 3;
         List<String> lines = new ArrayList<>();
@@ -86,13 +98,18 @@ final class WelcomeCard {
 
     private static String top(int inner, String version, boolean color) {
         String prefix = "─── ";
-        String name = "News Radar";
+        String news = "News";
+        String radar = " Radar";
+        String mark = " · 资讯雷达";
         String suffix = " v" + version + " ";
-        int used = DisplayWidth.width(prefix) + DisplayWidth.width(name) + DisplayWidth.width(suffix);
+        int used = DisplayWidth.width(prefix) + DisplayWidth.width(news) + DisplayWidth.width(radar)
+                + DisplayWidth.width(mark) + DisplayWidth.width(suffix);
         int rest = Math.max(1, inner - used);
         return paint("╭", Style.DIM, color)
                 + paint(prefix, Style.DIM, color)
-                + paint(name, color ? Style.ACCENT : Style.PLAIN, color)
+                + paint(news, color ? Style.ACCENT : Style.PLAIN, color)
+                + paint(radar, color ? Style.BLUSH : Style.PLAIN, color)
+                + paint(mark, color ? Style.BLUSH : Style.PLAIN, color)
                 + paint(suffix + "─".repeat(rest), Style.DIM, color)
                 + paint("╮", Style.DIM, color);
     }
@@ -111,8 +128,9 @@ final class WelcomeCard {
             return text;
         }
         String open = switch (style) {
-            case ACCENT -> "\u001B[38;5;173m";
-            case DIM -> "\u001B[90m";
+            case ACCENT -> ROSE;
+            case BLUSH -> BLUSH;
+            case DIM -> GRAY;
             case PLAIN -> "";
         };
         return open + text + "\u001B[0m";
@@ -121,6 +139,7 @@ final class WelcomeCard {
     private enum Style {
         PLAIN,
         ACCENT,
+        BLUSH,
         DIM
     }
 }

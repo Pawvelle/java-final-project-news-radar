@@ -20,11 +20,12 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class Console {
-    static final String ACCENT_CODE = "\u001B[38;5;173m";
+    static final String ACCENT_CODE = "\u001B[38;5;211m";
+    private static final String BLUSH_CODE = "\u001B[38;5;218m";
     private static final String RESET = "\u001B[0m";
-    private static final String DIM_CODE = "\u001B[90m";
-    private static final String GREEN_CODE = "\u001B[38;5;108m";
-    private static final String RED_CODE = "\u001B[38;5;167m";
+    private static final String DIM_CODE = "\u001B[38;5;245m";
+    private static final String GREEN_CODE = "\u001B[38;5;114m";
+    private static final String RED_CODE = "\u001B[38;5;203m";
     private static final String BOLD = "\u001B[1m";
     private static final String[] STARS = {"·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"};
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
@@ -101,7 +102,7 @@ public final class Console {
             }
             out.flush();
             if (animated() && step + 1 < frames) {
-                pause();
+                pause(220);
             }
         }
         out.println();
@@ -109,7 +110,7 @@ public final class Console {
 
     public void inputArea(String hint) {
         pendingHint = hint == null ? "" : hint;
-        out.println(dim("────────"));
+        out.println(dim("─".repeat(Math.max(8, width()))));
         out.println(accent("❯ "));
         out.println(dim(pendingHint));
         if (tty) {
@@ -138,6 +139,24 @@ public final class Console {
         int down = visualLines(pendingHint, width()) + 1;
         out.print("\u001B[" + down + "B\r");
         out.flush();
+    }
+
+    static String slideBar(int frame) {
+        int cells = 8;
+        char[] bar = new char[cells];
+        java.util.Arrays.fill(bar, '░');
+        int head = Math.floorMod(frame, cells + 2);
+        for (int offset = -1; offset <= 1; offset++) {
+            int position = head + offset;
+            if (position >= 0 && position < cells) {
+                bar[position] = offset == 0 ? '█' : '▓';
+            }
+        }
+        StringBuilder colored = new StringBuilder();
+        for (char cell : bar) {
+            colored.append(cell == '░' ? "\u001B[38;5;218m" : ACCENT_CODE).append(cell);
+        }
+        return colored + RESET;
     }
 
     static int linesAbovePrompt(String hint, int termWidth) {
@@ -213,8 +232,10 @@ public final class Console {
             while (worker.isAlive()) {
                 String star = STARS[frame % STARS.length];
                 String seconds = String.format(Locale.ROOT, "%.1f", nanosToSeconds(System.nanoTime() - started));
-                String text = " " + label + "… (" + seconds + "s)";
-                out.print("\r\u001B[2K" + accent(star) + (frame % 2 == 0 ? dim(text) : text));
+                String text = " " + label + " ";
+                String timer = " (" + seconds + "s)";
+                out.print("\r\u001B[2K" + accent(star) + (frame % 2 == 0 ? dim(text) : blush(text))
+                        + slideBar(frame) + dim(timer));
                 out.flush();
                 frame++;
                 worker.join(90);
@@ -308,15 +329,21 @@ public final class Console {
         out.println();
         printWrapped(article.title(), keywords, true);
         String date = article.publishDate() == null ? "—" : article.publishDate().toString();
-        out.println(dim(date + "  ·  " + article.sourceName()));
-        out.println(dim(article.canonicalUrl()));
+        out.println(accent("▎ ") + dim(date + "  ·  " + article.sourceName()));
+        out.println(accent("▎ ") + dim(article.canonicalUrl()));
         out.println();
-        out.println("摘要");
-        printWrapped(article.summary().isBlank() ? "（无）" : article.summary(), keywords, false);
+        callout("摘要", article.summary().isBlank() ? "（无）" : article.summary(), keywords);
         out.println();
-        out.println("正文");
-        printWrapped(article.body().isBlank() ? "（无）" : article.body(), keywords, false);
+        callout("正文", article.body().isBlank() ? "（无）" : article.body(), keywords);
         out.println();
+    }
+
+    private void callout(String label, String text, List<String> keywords) {
+        out.println(accent("▎ ") + label);
+        int columns = Math.max(8, width() - 2);
+        for (String line : DisplayWidth.wrap(text, columns)) {
+            out.println(accent("▎ ") + highlight(line, keywords));
+        }
     }
 
     private void printWrapped(String text, List<String> keywords, boolean emphasize) {
@@ -332,18 +359,13 @@ public final class Console {
             out.println("还没有资讯源。");
             return;
         }
-        List<String> headers = List.of("标识", "类型", "状态", "名称");
-        List<List<String>> rows = new ArrayList<>();
-        for (SourceDefinition source : sources) {
-            rows.add(List.of(
-                    source.id(),
-                    source.type().configValue(),
-                    source.enabled() ? "启用" : "停用",
-                    source.name()
-            ));
-        }
         out.println();
-        printTable(Table.render(headers, rows, new boolean[]{false, false, false, false}, width(), 3));
+        for (SourceDefinition source : sources) {
+            String mark = source.enabled() ? green("●") + " 启用" : dim("○ 停用");
+            String kind = "html".equals(source.type().configValue()) ? blush(" HTML ") : dim(" RSS ");
+            out.println("  " + mark + "  " + kind + "  " + DisplayWidth.padRight(source.id(), 16)
+                    + "  " + source.name());
+        }
         out.println();
     }
 
@@ -376,17 +398,27 @@ public final class Console {
         if (report.sources().isEmpty()) {
             out.println(dim("  （无）"));
         }
+        long sourceMax = 0;
+        for (StatsReport.SourceCount source : report.sources()) {
+            sourceMax = Math.max(sourceMax, source.count());
+        }
         for (StatsReport.SourceCount source : report.sources()) {
             out.println("  " + DisplayWidth.padRight(source.name(), 28) + "  " + source.count());
+            out.println("  " + meter(source.count(), sourceMax));
         }
         out.println();
         out.println("订阅");
         if (report.keywords().isEmpty()) {
             out.println(dim("  （无）"));
         }
+        long keywordMax = 0;
+        for (StatsReport.KeywordCount keyword : report.keywords()) {
+            keywordMax = Math.max(keywordMax, keyword.count());
+        }
         for (StatsReport.KeywordCount keyword : report.keywords()) {
             String count = keyword.count() > 0 ? accent(Long.toString(keyword.count())) : "0";
             out.println("  " + DisplayWidth.padRight(keyword.keyword(), 16) + "  " + count);
+            out.println("  " + meter(keyword.count(), keywordMax));
         }
         out.println();
         out.println("最近文章");
@@ -443,8 +475,29 @@ public final class Console {
         return Highlighter.highlight(text, keywords, ACCENT_CODE, RESET);
     }
 
+    private String meter(long count, long max) {
+        int cells = 12;
+        int filled = max <= 0 || count <= 0 ? 0 : Math.max(1, (int) Math.round(count * (double) cells / max));
+        filled = Math.min(cells, filled);
+        StringBuilder bar = new StringBuilder();
+        for (int index = 0; index < cells; index++) {
+            if (index < filled - 1) {
+                bar.append(accent("█"));
+            } else if (index == filled - 1) {
+                bar.append(blush("▓"));
+            } else {
+                bar.append(dim("░"));
+            }
+        }
+        return bar.toString();
+    }
+
     private String accent(String text) {
         return color ? ACCENT_CODE + text + RESET : text;
+    }
+
+    private String blush(String text) {
+        return color ? BLUSH_CODE + text + RESET : text;
     }
 
     private String dim(String text) {
@@ -463,9 +516,9 @@ public final class Console {
         return color ? BOLD + text + RESET : text;
     }
 
-    private static void pause() {
+    private static void pause(long millis) {
         try {
-            Thread.sleep(200);
+            Thread.sleep(millis);
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
         }

@@ -47,11 +47,20 @@ class PresentationTest {
     @Test
     void welcomeCardAndMascotKeepAStableWidth() {
         for (String[] frame : WelcomeCard.FRAMES) {
-            assertEquals(WelcomeCard.MASCOT_WIDTH, DisplayWidth.width(frame[0]));
-            assertEquals(WelcomeCard.MASCOT_WIDTH, DisplayWidth.width(frame[1]));
-            assertEquals(WelcomeCard.MASCOT_WIDTH, DisplayWidth.width(frame[2]));
+            assertEquals(4, frame.length);
+            for (String line : frame) {
+                assertEquals(WelcomeCard.MASCOT_WIDTH, DisplayWidth.width(line), line);
+            }
         }
-        List<String> card = WelcomeCard.render(2, "1.0.0", "config/sources.json", "data/news-radar.db", 2, 27, false);
+        List<String> card = WelcomeCard.render(
+                WelcomeCard.FRAMES.length - 1,
+                "1.0.0",
+                "config/sources.json",
+                "data/news-radar.db",
+                2,
+                27,
+                false
+        );
         int width = DisplayWidth.width(card.get(0));
         for (String line : card) {
             assertEquals(width, DisplayWidth.width(line), line);
@@ -59,7 +68,7 @@ class PresentationTest {
         String drawn = String.join("\n", card);
         assertTrue(drawn.contains("News Radar"));
         assertTrue(drawn.contains("资讯雷达"));
-        assertTrue(drawn.contains("▐▛█  █▜▌"));
+        assertTrue(drawn.contains("▄▀▀▄"));
         assertTrue(drawn.contains("/crawl"));
         assertTrue(drawn.contains("2 个来源已启用"));
         assertFalse(drawn.contains("\u001B"));
