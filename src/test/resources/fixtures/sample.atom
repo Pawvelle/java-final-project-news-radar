@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Atom Example</title>
+  <entry>
+    <title>Atom 标题</title>
+    <link rel="alternate" href="https://example.com/atom-1"/>
+    <link rel="related" href="https://example.com/ignore"/>
+    <published>2024-11-05T09:30:00Z</published>
+    <summary>Atom 摘要</summary>
+    <content type="html">&lt;p&gt;Atom 正文&lt;/p&gt;</content>
+  </entry>
+</feed>

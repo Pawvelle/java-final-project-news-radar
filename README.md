@@ -1,155 +1,139 @@
-# 二师资讯雷达
+# News Radar
 
-## 一、项目简介
+通用资讯雷达。按配置抓取 RSS、Atom 和网页列表，把文章增量写入本地 SQLite，再检索、订阅和导出。
 
-“二师资讯雷达”是一个 Java 面向对象程序设计期末项目，主要用于爬取湖北第二师范学院官网的通知公告和学校要闻，并将文章保存到本地。
+[![Java](https://img.shields.io/badge/Java-21-f472b6)](https://openjdk.org/)
+[![Maven](https://img.shields.io/badge/Maven-3.9+-ffafd7)](https://maven.apache.org/)
+[![SQLite](https://img.shields.io/badge/SQLite-FTS5-c4b5fd)](https://www.sqlite.org/fts5.html)
+[![Interface](https://img.shields.io/badge/interface-CLI-fff5f8)](https://github.com/Pawvelle/news-radar)
 
-程序支持查看最新资讯、关键词搜索、订阅关键词提醒、统计报告和历史归档浏览。项目使用 Jsoup 完成网页解析，使用文件 IO 保存历史文章、订阅关键词和最近一次成功爬取时间。
+![News Radar 演示](docs/assets/demo.gif)
 
-## 二、功能列表
+[观看完整演示视频 (MP4)](docs/assets/demo.mp4)
 
-### 1. 立即爬取最新资讯
+## 界面预览
 
-程序会访问学校官网的通知公告和学校要闻栏目，提取文章标题、发布日期、链接和来源。
+| 欢迎与命令 | 列表与搜索 |
+| --- | --- |
+| ![欢迎卡片和帮助](docs/assets/welcome.png) | ![资讯列表和搜索](docs/assets/feed.png) |
+| 正文阅读 | 来源与统计 |
+| ![文章阅读器](docs/assets/reader.png) | ![来源和统计](docs/assets/stats.png) |
 
-爬取完成后，系统会和本地历史文章进行对比，判断哪些文章是本次新增内容。
+## 核心特性
 
-如果本次新增文章命中用户订阅关键词，系统会在控制台输出命中提示。
+- 配置驱动。RSS / Atom 直接可用；HTML 列表用 CSS 选择器描述地址、分页、标题、链接、日期和正文。
+- Java 21 虚拟线程抓取。并发有上限，同一主机按间隔礼貌访问，超时和 5xx 会重试。单个来源失败不影响其他来源。
+- SQLite WAL 存储，链接按规范化 URL 去重。全文检索使用 FTS5 trigram，多个关键词必须同时出现。
+- 关键词订阅不区分大小写。新文章命中时在抓取结果里标出。
+- 归档可导出为 Markdown 或 JSON。
+- 交互终端沿用 Claude Code 的节奏：斜杠命令、JLine 方向键历史和 Tab 补全、24 位樱花粉主题。`--no-color`、`NO_COLOR` 和管道输入自动退回无转义的纯文本。
 
-### 2. 关键词搜索
+## 快速开始
 
-用户可以输入关键词，在已经保存的历史文章中搜索相关内容。
+需要 JDK 21 或更新版本，以及 Maven 3.9 或更新版本。
 
-搜索范围包括文章标题、摘要和来源。
+```bash
+git clone https://github.com/Pawvelle/news-radar.git
+cd news-radar
+mvn clean package
+java -jar target/news-radar.jar
+```
 
-### 3. 管理订阅关键词
+不带子命令时进入交互模式。脚本和定时任务直接调用子命令：
 
-用户可以添加、查看、删除自己关注的关键词。
+```bash
+java -jar target/news-radar.jar crawl
+java -jar target/news-radar.jar list --page 1 --size 20
+java -jar target/news-radar.jar search 发布 --sort date
+java -jar target/news-radar.jar show 1
+java -jar target/news-radar.jar sources
+java -jar target/news-radar.jar subscriptions add 发布
+java -jar target/news-radar.jar stats
+java -jar target/news-radar.jar export --format md --out data/news-radar.md
+```
 
-订阅关键词会保存到本地文件 `data/subscriptions.txt`，程序下次启动后仍然可以读取。
+常用参数：
 
-### 4. 查看统计报告
+| 参数 | 作用 |
+| --- | --- |
+| `--config <文件>` | 资讯源配置，默认 `config/sources.json` |
+| `--db <文件>` | SQLite 数据库，默认使用配置里的路径 |
+| `--no-color` | 关闭颜色和动画。环境变量 `NO_COLOR` 效果相同 |
 
-系统可以根据历史文章生成简单统计报告，包括：
+数据库默认写在 `data/news-radar.db`。
 
-- 历史文章总数
-- 最近一次成功爬取时间
-- 各栏目文章数量
-- 订阅关键词命中次数
-- 最近发布的文章
+## 交互命令
 
-### 5. 浏览历史归档
+直接输入关键词会搜索归档。输入文章编号会打开正文。列表和搜索结果里，`n` / `p` 翻页，`q` 返回。
 
-系统会按发布日期倒序展示已经保存的历史文章，并支持分页浏览。
+| 命令 | 作用 |
+| --- | --- |
+| `/crawl [标识]` | 抓取已启用的来源；写了标识时只抓这一个 |
+| `/list [页]` | 按页列出归档，可用 `--source` 过滤 |
+| `/search 关键词` | 多个词同时匹配标题、摘要、正文和来源 |
+| `/show 编号` | 阅读一篇文章 |
+| `/sources` | 查看来源；后接 `enable`、`disable` 或 `add` |
+| `/sub add 关键词` | 添加订阅。`/sub remove` 删除，`/subscriptions` 同等 |
+| `/stats` | 文章、来源、订阅和最近爬取 |
+| `/export [md\|json]` | 导出归档 |
+| `/help` | 查看命令 |
+| `/clear` | 清屏 |
+| `/exit` | 退出。`Ctrl+D` 同样退出 |
 
-## 三、项目结构
+## 配置资讯源
+
+默认文件是 `config/sources.json`。`concurrency` 是同时进行的请求上限，`politenessDelayMillis` 是同一主机两次请求的间隔。
+
+RSS 和 Atom 都用 `rss`。程序自行识别格式。
+
+```json
+{
+  "id": "bbc-news",
+  "name": "BBC News",
+  "type": "rss",
+  "enabled": false,
+  "url": "https://feeds.bbci.co.uk/news/rss.xml",
+  "fetchDetail": false
+}
+```
+
+HTML 列表用 CSS 选择器。第 1 页用 `url`，从第 2 页起把 `paginationTemplate` 里的 `{page}` 换成页码。某一页没有新链接就停止。
+
+```json
+{
+  "id": "hue-notice",
+  "name": "湖北第二师范学院 · 通知公告",
+  "type": "html",
+  "enabled": true,
+  "url": "https://www.hue.edu.cn/14857/list.htm",
+  "paginationTemplate": "https://www.hue.edu.cn/14857/list{page}.htm",
+  "maxPages": 3,
+  "itemSelector": ".col_news_list ul.news_list li.news",
+  "titleSelector": ".news_title a",
+  "linkSelector": ".news_title a",
+  "dateSelector": ".news_meta",
+  "detailContentSelector": ".wp_articlecontent, .Article_Content, #vsb_content, .v_news_content",
+  "fetchDetail": true
+}
+```
+
+仓库里还放了一份学校要闻的 HTML 源，以及默认关闭的 GitHub Blog。也可以用 `sources add` 在命令行里追加来源。
+
+## 项目结构与测试
 
 ```text
-二师资讯雷达/
-├── src/
-│   ├── Main.java
-│   ├── app/
-│   │   ├── ArticleConsoleController.java
-│   │   ├── RadarApplication.java
-│   │   └── SubscriptionConsoleController.java
-│   ├── crawler/
-│   │   ├── BaseCrawler.java
-│   │   ├── NewsCrawler.java
-│   │   └── NoticeCrawler.java
-│   ├── exception/
-│   │   ├── CrawlException.java
-│   │   └── StorageException.java
-│   ├── model/
-│   │   └── Article.java
-│   ├── service/
-│   │   ├── ArticleService.java
-│   │   └── SubscriptionService.java
-│   ├── ui/
-│   │   ├── ConsoleUI.java
-│   │   ├── StatisticsReportFormatter.java
-│   │   └── TerminalStyle.java
-│   └── storage/
-│       └── FileStorage.java
-├── lib/
-│   └── jsoup-1.22.2.jar
-├── data/
-│   ├── articles.dat
-│   ├── subscriptions.txt
-│   └── last_crawl.txt
-└── README.md
+cli/        参数、交互shell、主题和终端组件
+config/     资讯源配置的读取与修改
+fetch/      HTTP 抓取、重试、并发和礼貌间隔
+parse/      HTML 列表、详情页、RSS / Atom
+crawl/      按来源抓取，失败互相隔离
+store/      SQLite、FTS5、订阅和爬取记录
+service/    抓取、检索、订阅和导出
+domain/     文章、分页和统计
 ```
 
-## 四、核心设计
-
-### 1. 爬虫继承结构
-
-项目使用 `BaseCrawler` 作为抽象父类，统一封装网页请求、列表解析、标题提取、链接处理、日期提取和 `Article` 对象创建逻辑。
-
-`NoticeCrawler` 和 `NewsCrawler` 继承 `BaseCrawler`，分别提供栏目名称和栏目地址：
-
-- `NoticeCrawler`：爬取通知公告栏目
-- `NewsCrawler`：爬取学校要闻栏目
-
-`ArticleService` 使用 `List<BaseCrawler>` 保存多个爬虫对象，并在爬取时统一循环调用 `crawl()` 方法，体现抽象类、继承、方法重写和多态。
-
-### 2. 本地持久化
-
-项目运行数据保存在 `data/` 目录下：
-
-- `articles.dat`：使用对象序列化保存历史文章列表
-- `subscriptions.txt`：使用文本文件保存订阅关键词，每行一个
-- `last_crawl.txt`：使用文本文件保存最近一次成功爬取时间
-
-判断新增文章时，程序会读取历史文章，把旧文章链接放入 `Set<String>`，再用本次爬取结果逐条对比。只要文章链接没有出现过，就认为是新增文章。
-
-### 3. 终端式交互界面设计
-
-本项目没有采用传统 GUI，而是使用面向终端的 Pixel Radar CLI 风格。界面设计结合 Claude Code 极简终端感和轻微像素风，通过克制的 ANSI 色彩、面板、卡片和小型 pixel cat 提升控制台交互体验。
-
-`ui` 包只负责展示，包括菜单、提示符、文章卡片、统计报告面板和状态提示。爬取、搜索、订阅、归档、统计等后端业务逻辑仍由 `crawler`、`service`、`storage`、`model` 等包独立负责，界面层不会改变业务规则。
-
-## 五、运行方式
-
-### 1. 编译项目
-
-在项目根目录下执行：
+测试使用本地 HTML、RSS、Atom 样本和本机 HTTP 服务，不访问外网。
 
 ```bash
-javac -encoding UTF-8 -cp lib/jsoup-1.22.2.jar -d out $(find src -name "*.java")
+mvn test
 ```
-
-### 2. 运行项目
-
-macOS 或 Linux：
-
-```bash
-java -cp out:lib/jsoup-1.22.2.jar Main
-```
-
-Windows：
-
-```bash
-java -cp out;lib/jsoup-1.22.2.jar Main
-```
-
-## 六、使用建议
-
-第一次运行程序时，建议先选择菜单 `1. 立即爬取最新资讯`，让系统生成历史文章数据。
-
-之后可以继续测试关键词搜索、订阅关键词、统计报告和历史归档功能。
-
-如果要验证新增检测，可以连续执行两次“立即爬取最新资讯”：第一次会保存新文章，第二次通常会显示暂无新增文章。
-
-## 七、涉及的 Java 知识点
-
-本项目主要使用了以下 Java 知识点：
-
-- 类和对象
-- 抽象类、继承、方法重写和多态
-- 构造方法、getter 和 setter
-- 集合框架：`List`、`Set`、`Map`
-- Stream API
-- 文件 IO
-- 对象序列化
-- 异常处理
-- 第三方库 Jsoup
