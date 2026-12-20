@@ -9,22 +9,52 @@ import java.util.List;
  * 半块像素小猫。每一行终端字用上下两像素叠成，耳朵、眼睛、爪子和右侧卷尾都在格子里。
  */
 final class WelcomeCard {
-    static final int MASCOT_WIDTH = 14;
+    static final int MASCOT_WIDTH = 16;
     private static final int LEFT = 26;
     static final String ROSE = "\u001B[38;5;211m";
     static final String BLUSH = "\u001B[38;5;218m";
     static final String GRAY = "\u001B[38;5;245m";
 
-    /**
-     * 像素：. 空，# 轮廓，f 脸和身体，e 耳内侧，y 眼睛，n 鼻子，c 脸颊。
-     * 最后一帧必须睁着眼。
-     */
-    static final String[][] PIXELS = {
-            openEyes("..######...##.", "..........###."),
-            blink("..######....##", "............#."),
-            openEyes("..######....##", "............#."),
-            openEyes("..######...##.", "..........###.")
+    private static final String[] FRAME_A = {
+            "..OO.......OO...",
+            ".OWWO.....OWWO..",
+            ".OWPWO...OWPWO..",
+            ".OWWWOOOOOWWWO..",
+            ".OWWWWWWWWWWWO..",
+            "OWWWHEWWWHEWWWO.",
+            "OWWWEEWWWEEWWWO.",
+            "OWWBWWWPWWWBWWO.",
+            ".OWWWWWWWWWWWO..",
+            "..OOOPPGPPPOO...",
+            "..OWWWWWWWWWO..O",
+            ".OWWWWWWWWWWWOO.",
+            ".OWWWSWWWSWWWO..",
+            "..OWWWWWWWWWOO..",
+            "...OWWO.OWWO....",
+            "....OO...OO....."
     };
+
+    private static final String[] FRAME_B = {
+            "..OO.......OO...",
+            ".OWWO.....OWWO..",
+            ".OWPWO...OWPWO..",
+            ".OWWWOOOOOWWWO..",
+            ".OWWWWWWWWWWWO..",
+            "OWWWWWWWWWWWWWO.",
+            "OWWWEEWWWEEWWWO.",
+            "OWWBWWWPWWWBWWO.",
+            ".OWWWWWWWWWWWO..",
+            "..OOOPPGPPPOO..O",
+            "..OWWWWWWWWWWO.O",
+            ".OWWWWWWWWWWWOO.",
+            ".OWWWSWWWSWWWO..",
+            "..OWWWWWWWWWOO..",
+            "...OWWO.OWWO....",
+            "....OO...OO....."
+    };
+
+    /** 睁眼、眨眼甩尾、再停在睁眼。 */
+    static final String[][] PIXELS = {FRAME_A, FRAME_B, FRAME_A};
 
     private WelcomeCard() {
     }
@@ -93,30 +123,9 @@ final class WelcomeCard {
         return lines;
     }
 
-    private static String[] openEyes(String tailUpper, String tailLower) {
-        return new String[] {
-                "....#....#....",
-                "...#e#..#e#...",
-                "...###..###...",
-                "..#eee##eee#..",
-                "#ffyyffffyyff#",
-                "#fffcfnnfcfff#",
-                "#fffffccfffff#",
-                ".##ff....ff##.",
-                tailUpper,
-                tailLower
-        };
-    }
-
-    private static String[] blink(String tailUpper, String tailLower) {
-        String[] frame = openEyes(tailUpper, tailLower);
-        frame[4] = "#ffffffffffff#";
-        return frame;
-    }
-
     private static String cell(char upper, char lower, boolean color) {
-        boolean upperInk = color ? upper != '.' : monoInk(upper);
-        boolean lowerInk = color ? lower != '.' : monoInk(lower);
+        boolean upperInk = upper != '.';
+        boolean lowerInk = lower != '.';
         if (!color) {
             if (upperInk && lowerInk) {
                 return "█";
@@ -133,30 +142,28 @@ final class WelcomeCard {
             return " ";
         }
         if (upperInk && lowerInk) {
-            int top = palette(upper);
-            int bottom = palette(lower);
-            if (top == bottom) {
-                return "\u001B[38;5;" + top + "m█\u001B[0m";
+            if (rgb(upper).equals(rgb(lower))) {
+                return "\u001B[38;2;" + rgb(upper) + "m█\u001B[0m";
             }
-            return "\u001B[38;5;" + top + ";48;5;" + bottom + "m▀\u001B[0m";
+            return "\u001B[38;2;" + rgb(upper) + ";48;2;" + rgb(lower) + "m▀\u001B[0m";
         }
         if (upperInk) {
-            return "\u001B[38;5;" + palette(upper) + "m▀\u001B[0m";
+            return "\u001B[38;2;" + rgb(upper) + "m▀\u001B[0m";
         }
-        return "\u001B[38;5;" + palette(lower) + "m▄\u001B[0m";
+        return "\u001B[38;2;" + rgb(lower) + "m▄\u001B[0m";
     }
 
-    private static boolean monoInk(char pixel) {
-        return pixel != '.' && pixel != 'y';
-    }
-
-    private static int palette(char pixel) {
+    private static String rgb(char pixel) {
         return switch (pixel) {
-            case '#' -> 168;
-            case 'e', 'c' -> 218;
-            case 'n' -> 211;
-            case 'y' -> 236;
-            default -> 223;
+            case 'O' -> "140;107;128";
+            case 'W' -> "255;245;248";
+            case 'S' -> "243;220;230";
+            case 'P' -> "255;135;175";
+            case 'B' -> "255;175;215";
+            case 'E' -> "35;27;43";
+            case 'H' -> "255;255;255";
+            case 'G' -> "255;216;102";
+            default -> "255;245;248";
         };
     }
 

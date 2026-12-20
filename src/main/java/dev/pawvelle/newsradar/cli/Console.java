@@ -102,7 +102,7 @@ public final class Console {
             }
             out.flush();
             if (animated() && step + 1 < frames) {
-                pause(200);
+                pause(300);
             }
         }
         out.println();

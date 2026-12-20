@@ -50,10 +50,11 @@ class PresentationTest {
     @Test
     void welcomeCardAndMascotKeepAStableWidth() {
         String[] settled = WelcomeCard.PIXELS[WelcomeCard.PIXELS.length - 1];
-        assertTrue(settled[4].contains("y"));
-        assertFalse(WelcomeCard.PIXELS[1][4].contains("y"));
+        assertTrue(settled[5].contains("H"));
+        assertTrue(settled[6].contains("E"));
+        assertFalse(WelcomeCard.PIXELS[1][5].contains("H"));
         for (String[] frame : WelcomeCard.PIXELS) {
-            assertEquals(10, frame.length);
+            assertEquals(16, frame.length);
             for (String row : frame) {
                 assertEquals(WelcomeCard.MASCOT_WIDTH, row.length(), row);
             }
@@ -82,6 +83,24 @@ class PresentationTest {
         assertTrue(drawn.contains("/crawl"));
         assertTrue(drawn.contains("2 个来源已启用"));
         assertFalse(drawn.contains("\u001B"));
+
+        List<String> colored = WelcomeCard.render(
+                WelcomeCard.PIXELS.length - 1,
+                "1.0.0",
+                "config/sources.json",
+                "data/news-radar.db",
+                2,
+                27,
+                true
+        );
+        int coloredWidth = DisplayWidth.width(colored.get(0));
+        for (String line : colored) {
+            assertEquals(coloredWidth, DisplayWidth.width(line), line);
+        }
+        String coloredText = String.join("\n", colored);
+        assertTrue(coloredText.contains("255;245;248"));
+        assertTrue(coloredText.contains("255;216;102"));
+        assertTrue(coloredText.contains("255;135;175"));
     }
 
     @Test
