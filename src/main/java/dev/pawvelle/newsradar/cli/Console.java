@@ -34,6 +34,7 @@ public final class Console {
     private final PrintStream err;
     private final boolean color;
     private final boolean tty;
+    private String pendingHint = "";
 
     public Console(PrintStream out, PrintStream err, boolean color) {
         this(out, err, color, false);
@@ -107,13 +108,57 @@ public final class Console {
     }
 
     public void inputArea(String hint) {
+        pendingHint = hint == null ? "" : hint;
         out.println(dim("────────"));
         out.println(accent("❯ "));
-        out.println(dim(hint));
+        out.println(dim(pendingHint));
         if (tty) {
-            out.print("\u001B[1A\u001B[3G");
+            int up = linesAbovePrompt(pendingHint, width());
+            int column = DisplayWidth.width("❯ ") + 1;
+            out.print("\u001B[" + up + "A\u001B[" + column + "G");
             out.flush();
         }
+    }
+
+    public void finishInput(String typed) {
+        if (!tty) {
+            return;
+        }
+        int down = linesBelowStatus(pendingHint, typed == null ? "" : typed, width());
+        for (int index = 0; index < down; index++) {
+            out.println();
+        }
+    }
+
+    public void abandonInput() {
+        if (!tty) {
+            out.println();
+            return;
+        }
+        int down = visualLines(pendingHint, width()) + 1;
+        out.print("\u001B[" + down + "B\r");
+        out.flush();
+    }
+
+    static int linesAbovePrompt(String hint, int termWidth) {
+        return 1 + visualLines(hint, termWidth);
+    }
+
+    static int linesBelowStatus(String hint, String typed, int termWidth) {
+        int promptRows = occupiedRows(DisplayWidth.width("❯ ") + DisplayWidth.width(typed), termWidth);
+        int hintRows = visualLines(hint, termWidth);
+        return Math.max(0, hintRows + 1 - promptRows);
+    }
+
+    private static int visualLines(String text, int termWidth) {
+        return occupiedRows(DisplayWidth.width(text), termWidth);
+    }
+
+    private static int occupiedRows(int contentWidth, int termWidth) {
+        if (termWidth <= 0 || contentWidth <= 0) {
+            return 1;
+        }
+        return Math.max(1, (contentWidth + termWidth - 1) / termWidth);
     }
 
     public void slashHelp() {
@@ -261,17 +306,25 @@ public final class Console {
 
     public void article(Article article, List<String> keywords) {
         out.println();
-        out.println(bold(highlight(article.title(), keywords)));
+        printWrapped(article.title(), keywords, true);
         String date = article.publishDate() == null ? "—" : article.publishDate().toString();
         out.println(dim(date + "  ·  " + article.sourceName()));
         out.println(dim(article.canonicalUrl()));
         out.println();
         out.println("摘要");
-        out.println(highlight(article.summary().isBlank() ? "（无）" : article.summary(), keywords));
+        printWrapped(article.summary().isBlank() ? "（无）" : article.summary(), keywords, false);
         out.println();
         out.println("正文");
-        out.println(highlight(article.body().isBlank() ? "（无）" : article.body(), keywords));
+        printWrapped(article.body().isBlank() ? "（无）" : article.body(), keywords, false);
         out.println();
+    }
+
+    private void printWrapped(String text, List<String> keywords, boolean emphasize) {
+        int columns = Math.max(8, width());
+        for (String line : DisplayWidth.wrap(text, columns)) {
+            String shown = highlight(line, keywords);
+            out.println(emphasize ? bold(shown) : shown);
+        }
     }
 
     public void sources(List<SourceDefinition> sources) {

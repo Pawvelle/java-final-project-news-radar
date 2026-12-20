@@ -1,5 +1,8 @@
 package dev.pawvelle.newsradar.util;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * 按终端显示宽度计算字符串，中日韩宽字符计为 2。忽略 ANSI 颜色序列。
  */
@@ -59,6 +62,47 @@ public final class DisplayWidth {
         return " ".repeat(spaces) + value;
     }
 
+    public static List<String> wrap(String text, int width) {
+        if (text == null || text.isEmpty()) {
+            return List.of();
+        }
+        if (width <= 0) {
+            return List.of(text);
+        }
+        List<String> lines = new ArrayList<>();
+        int index = 0;
+        while (index < text.length()) {
+            if (text.charAt(index) == '\n') {
+                lines.add("");
+                index++;
+                continue;
+            }
+            int start = index;
+            int used = 0;
+            while (index < text.length() && text.charAt(index) != '\n') {
+                if (isAnsi(text, index)) {
+                    index = skipAnsi(text, index);
+                    continue;
+                }
+                int codePoint = text.codePointAt(index);
+                int codeWidth = widthOf(codePoint);
+                if (used > 0 && used + codeWidth > width) {
+                    break;
+                }
+                used += codeWidth;
+                index += Character.charCount(codePoint);
+            }
+            while (index < text.length() && text.charAt(index) != '\n' && isTrailingPunctuation(text.codePointAt(index))) {
+                index += Character.charCount(text.codePointAt(index));
+            }
+            lines.add(text.substring(start, index));
+            if (index < text.length() && text.charAt(index) == '\n') {
+                index++;
+            }
+        }
+        return lines;
+    }
+
     public static String truncate(String text, int width) {
         String value = text == null ? "" : text;
         if (width <= 0) {
@@ -84,6 +128,35 @@ public final class DisplayWidth {
             return builder.toString();
         }
         return builder + "...";
+    }
+
+    private static boolean isTrailingPunctuation(int codePoint) {
+        return "。，、；：）》」』】”’！？".indexOf(codePoint) >= 0
+                || codePoint == '，'
+                || codePoint == 0xFF0C
+                || codePoint == 0xFF1B
+                || codePoint == 0xFF1A
+                || codePoint == 0xFF09
+                || codePoint == 0x201D
+                || codePoint == 0x2019
+                || codePoint == 0x3002
+                || codePoint == 0x3001
+                || codePoint == 0x300B
+                || codePoint == 0x300D
+                || codePoint == 0x300F
+                || codePoint == 0x3011;
+    }
+
+    private static boolean isAnsi(String text, int index) {
+        return text.charAt(index) == '\u001B' && index + 1 < text.length() && text.charAt(index + 1) == '[';
+    }
+
+    private static int skipAnsi(String text, int index) {
+        index += 2;
+        while (index < text.length() && text.charAt(index) != 'm') {
+            index++;
+        }
+        return index < text.length() ? index + 1 : index;
     }
 
     private static boolean isWide(int codePoint) {

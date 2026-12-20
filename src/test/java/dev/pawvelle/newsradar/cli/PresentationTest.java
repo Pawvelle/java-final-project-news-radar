@@ -3,6 +3,10 @@ package dev.pawvelle.newsradar.cli;
 import dev.pawvelle.newsradar.util.DisplayWidth;
 import org.junit.jupiter.api.Test;
 
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,6 +63,43 @@ class PresentationTest {
         assertTrue(drawn.contains("/crawl"));
         assertTrue(drawn.contains("2 个来源已启用"));
         assertFalse(drawn.contains("\u001B"));
+    }
+
+    @Test
+    void promptCursorSitsOnThePromptLineNotTheStatusBar() {
+        assertEquals(2, Console.linesAbovePrompt("2 源已启用 · 0 篇文章 · /help 命令", 104));
+        assertEquals(1, Console.linesBelowStatus("2 源已启用 · 0 篇文章 · /help 命令", "/help", 104));
+        assertEquals(3, Console.linesAbovePrompt("源".repeat(60), 104));
+        assertEquals(0, Console.linesBelowStatus("2 源已启用", "x".repeat(200), 104));
+
+        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+        Console console = new Console(
+                new PrintStream(stdout, true, StandardCharsets.UTF_8),
+                new PrintStream(OutputStream.nullOutputStream(), true, StandardCharsets.UTF_8),
+                false,
+                true
+        );
+        console.inputArea("2 源已启用 · 0 篇文章 · /help 命令");
+        String drawn = stdout.toString(StandardCharsets.UTF_8);
+        assertTrue(drawn.contains("\u001B[2A\u001B[3G"), drawn);
+        assertFalse(drawn.contains("\u001B[1A"), drawn);
+
+        stdout.reset();
+        console.finishInput("/help");
+        assertEquals("\n", stdout.toString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void wrappingKeepsClosingPunctuationWithThePreviousCharacter() {
+        List<String> lines = DisplayWidth.wrap("甲乙丙。丁戊，", 6);
+        assertEquals("甲乙丙。", lines.get(0));
+        assertFalse(lines.get(1).startsWith("。"));
+        assertFalse(lines.get(1).startsWith("，"));
+        assertEquals("甲乙丙。丁戊，", String.join("", lines));
+
+        List<String> quoted = DisplayWidth.wrap("通知内容结束。”", 8);
+        assertFalse(String.join("\n", quoted).contains("\n”"));
+        assertFalse(String.join("\n", quoted).contains("\n。"));
     }
 
     @Test

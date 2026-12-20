@@ -207,9 +207,12 @@ public final class InteractiveShell {
         int enabled = (int) radar.sources().stream().filter(SourceDefinition::enabled).count();
         int articles = radar.list(null, 1, 1).total();
         console.inputArea(enabled + " 源已启用 · " + articles + " 篇文章 · /help 命令 · 直接输入关键词搜索 · Ctrl+D 退出");
-        return reader.readLine().map(String::trim).orElseGet(() -> {
+        return reader.readLine().map(raw -> {
+            console.finishInput(raw);
+            return raw.trim();
+        }).orElseGet(() -> {
             stopped = true;
-            console.info("");
+            console.abandonInput();
             return null;
         });
     }
