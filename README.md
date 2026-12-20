@@ -1,6 +1,15 @@
-# 资讯雷达
+# News Radar
 
-资讯雷达是一个本地命令行工具。它按配置抓取 RSS / Atom 和网页列表，把新文章增量写入 SQLite，并提供检索、订阅和导出。预设里保留了湖北第二师范学院通知公告、学校要闻两个栏目，也放了两个默认关闭的通用 Feed，方便直接改成自己的来源。
+News Radar（资讯雷达）是一个本地命令行工具。它按配置抓取 RSS、Atom 和网页列表，把新文章增量写入 SQLite，并提供检索、订阅和导出。来源不写死在代码里，换一份配置就能监控别的站点。
+
+## 获取
+
+```bash
+git clone https://github.com/Pawvelle/news-radar.git
+cd news-radar
+mvn -q package
+java -jar target/news-radar.jar --help
+```
 
 ## 功能
 
@@ -15,13 +24,11 @@
 
 ## 环境
 
-需要 Java 21 和 Maven 3.8 以上。
+需要 Java 21 和 Maven 3.8 以上。在仓库根目录执行 `mvn -q package` 后，用 `java -jar target/news-radar.jar` 启动。
 
 ## 快速开始
 
 ```bash
-mvn -q package
-java -jar target/news-radar.jar --help
 java -jar target/news-radar.jar
 ```
 
@@ -89,7 +96,7 @@ java -jar target/news-radar.jar sources add \
   --no-fetch-detail
 ```
 
-`fetchDetail` 为真时，Feed 里的新链接会再抓一次详情页。预设里的两个 Feed 默认关闭，避免第一次运行就访问外网。
+`fetchDetail` 为真时，Feed 里的新链接会再抓一次详情页。仓库自带两个默认关闭的通用 Feed，需要时再启用。
 
 ### HTML 列表
 
