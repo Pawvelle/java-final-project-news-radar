@@ -6,6 +6,7 @@ import java.util.List;
 public record StatsReport(
         int articleCount,
         int sourceCount,
+        int enabledCount,
         int subscriptionCount,
         LastCrawl lastCrawl,
         List<SourceCount> sources,

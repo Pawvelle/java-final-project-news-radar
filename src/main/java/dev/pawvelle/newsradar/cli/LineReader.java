@@ -4,7 +4,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Scanner;
 
-public final class LineReader {
+public final class LineReader implements LineSource {
     private final Scanner scanner;
 
     public LineReader(Scanner scanner) {

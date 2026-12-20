@@ -37,8 +37,16 @@ public final class CommandLine {
         }
         try (Radar radar = RadarService.open(options.config(), options.database())) {
             if (options.command() == null) {
-                LineReader reader = new LineReader(new Scanner(in, StandardCharsets.UTF_8));
-                new InteractiveShell(radar, reader, console).run();
+                LineReader fallback = new LineReader(new Scanner(in, StandardCharsets.UTF_8));
+                EditingLineReader editing = tty ? EditingLineReader.tryOpen(radar) : null;
+                LineSource source = editing == null ? fallback : editing;
+                try {
+                    new InteractiveShell(radar, source, console).run();
+                } finally {
+                    if (editing != null) {
+                        editing.close();
+                    }
+                }
                 return 0;
             }
             return dispatch(options, radar, console);
@@ -178,7 +186,7 @@ public final class CommandLine {
         String format = options.flags().getOrDefault("format", "md");
         String out = options.flags().get("out");
         Path written = radar.export(format, out == null ? null : Path.of(out));
-        console.info("已导出到 " + written);
+        console.exported(format, written.toString(), radar.list(null, 1, 1).total());
         return 0;
     }
 

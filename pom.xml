@@ -17,6 +17,7 @@
         <jsoup.version>1.18.3</jsoup.version>
         <sqlite.version>3.47.2.0</sqlite.version>
         <jackson.version>2.18.2</jackson.version>
+        <jline.version>3.27.1</jline.version>
         <junit.version>5.11.4</junit.version>
     </properties>
 
@@ -35,6 +36,11 @@
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
             <version>${jackson.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.jline</groupId>
+            <artifactId>jline</artifactId>
+            <version>${jline.version}</version>
         </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>

@@ -9,6 +9,8 @@ import dev.pawvelle.newsradar.service.Radar;
 import dev.pawvelle.newsradar.util.Keywords;
 
 import java.nio.file.Path;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,13 +18,16 @@ import java.util.Locale;
 import java.util.Map;
 
 public final class InteractiveShell {
+    private static final DateTimeFormatter LAST_CRAWL = DateTimeFormatter.ofPattern("MM-dd HH:mm")
+            .withZone(ZoneId.systemDefault());
+
     private final Radar radar;
-    private final LineReader reader;
+    private final LineSource reader;
     private final Console console;
     private boolean stopped;
     private List<String> lastKeywords = List.of();
 
-    public InteractiveShell(Radar radar, LineReader reader, Console console) {
+    public InteractiveShell(Radar radar, LineSource reader, Console console) {
         this.radar = radar;
         this.reader = reader;
         this.console = console;
@@ -30,13 +35,18 @@ public final class InteractiveShell {
 
     public void run() {
         int enabled = (int) radar.sources().stream().filter(SourceDefinition::enabled).count();
-        int articles = radar.list(null, 1, 1).total();
+        var report = radar.stats();
+        String lastCrawl = report.lastCrawl() == null
+                ? "还没有"
+                : LAST_CRAWL.format(report.lastCrawl().finishedAt());
         console.welcome(
                 Version.CURRENT,
                 radar.configPath().toString(),
                 radar.databasePath().toString(),
                 enabled,
-                articles
+                report.articleCount(),
+                report.subscriptionCount(),
+                lastCrawl
         );
         while (!stopped) {
             String line = read();
@@ -109,7 +119,40 @@ public final class InteractiveShell {
                 throw new UsageException("用法：/list [页] [--source 标识]");
             }
         }
-        console.articles(radar.list(sourceId, page, 15));
+        browseList(sourceId, page);
+    }
+
+    private void browseList(String sourceId, int page) {
+        while (!stopped) {
+            var result = radar.list(sourceId, page, 15);
+            console.articles(result);
+            if (result.total() == 0) {
+                return;
+            }
+            console.pagerHints();
+            String line = read();
+            if (line == null || line.isBlank() || "q".equals(line) || "/q".equals(line)) {
+                return;
+            }
+            if ("n".equals(line) || "/n".equals(line)) {
+                if (page < result.totalPages()) {
+                    page++;
+                }
+                continue;
+            }
+            if ("p".equals(line) || "/p".equals(line)) {
+                if (page > 1) {
+                    page--;
+                }
+                continue;
+            }
+            if (line.chars().allMatch(Character::isDigit)) {
+                show(Long.parseLong(line), List.of());
+                continue;
+            }
+            dispatch(line);
+            return;
+        }
     }
 
     private void search(String query) {
@@ -120,6 +163,25 @@ public final class InteractiveShell {
         lastKeywords = Keywords.split(query);
         List<SearchHit> hits = radar.search(query, SortKey.RELEVANCE, 50);
         console.search(hits, hits.size(), 1, hits.isEmpty() ? 0 : 1, lastKeywords);
+        if (hits.isEmpty()) {
+            return;
+        }
+        console.pagerHints();
+        while (!stopped) {
+            String line = read();
+            if (line == null || line.isBlank() || "q".equals(line) || "/q".equals(line)) {
+                return;
+            }
+            if ("n".equals(line) || "/n".equals(line) || "p".equals(line) || "/p".equals(line)) {
+                continue;
+            }
+            if (line.chars().allMatch(Character::isDigit)) {
+                show(Long.parseLong(line), lastKeywords);
+                continue;
+            }
+            dispatch(line);
+            return;
+        }
     }
 
     private void showCommand(List<String> args) {
@@ -197,16 +259,23 @@ public final class InteractiveShell {
             }
         }
         Path written = radar.export(format, path);
-        console.success("已导出 " + written);
+        console.exported(format, written.toString(), radar.list(null, 1, 1).total());
     }
 
     private String read() {
         if (stopped) {
             return null;
         }
-        int enabled = (int) radar.sources().stream().filter(SourceDefinition::enabled).count();
-        int articles = radar.list(null, 1, 1).total();
-        console.inputArea(enabled + " 源已启用 · " + articles + " 篇文章 · /help 命令 · 直接输入关键词搜索 · Ctrl+D 退出");
+        String hint = statusText();
+        if (reader.editing()) {
+            console.rule();
+            return reader.readLine(console.editorPrompt(), hint).map(raw -> raw.trim()).orElseGet(() -> {
+                stopped = true;
+                console.abandonInput();
+                return null;
+            });
+        }
+        console.inputArea(hint);
         return reader.readLine().map(raw -> {
             console.finishInput(raw);
             return raw.trim();
@@ -215,6 +284,17 @@ public final class InteractiveShell {
             console.abandonInput();
             return null;
         });
+    }
+
+    private String statusText() {
+        int enabled = (int) radar.sources().stream().filter(SourceDefinition::enabled).count();
+        int articles = radar.list(null, 1, 1).total();
+        int subscriptions = radar.subscriptions().size();
+        String keys = reader.editing()
+                ? "↑↓ 历史 · Tab 补全 · Ctrl+D 退出"
+                : "Ctrl+D 退出";
+        return "● " + enabled + " 源已启用 · " + articles + " 篇文章 · " + subscriptions
+                + " 订阅  │  /help 命令 · " + keys;
     }
 
     private void attempt(Runnable action) {

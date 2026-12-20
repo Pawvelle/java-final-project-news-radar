@@ -16,14 +16,9 @@ public final class DisplayWidth {
         }
         int width = 0;
         for (int index = 0; index < text.length(); ) {
-            if (text.charAt(index) == '\u001B' && index + 1 < text.length() && text.charAt(index + 1) == '[') {
-                index += 2;
-                while (index < text.length() && text.charAt(index) != 'm') {
-                    index++;
-                }
-                if (index < text.length()) {
-                    index++;
-                }
+            int skipped = skipEscape(text, index);
+            if (skipped != index) {
+                index = skipped;
                 continue;
             }
             int codePoint = text.codePointAt(index);
@@ -80,8 +75,9 @@ public final class DisplayWidth {
             int start = index;
             int used = 0;
             while (index < text.length() && text.charAt(index) != '\n') {
-                if (isAnsi(text, index)) {
-                    index = skipAnsi(text, index);
+                int skipped = skipEscape(text, index);
+                if (skipped != index) {
+                    index = skipped;
                     continue;
                 }
                 int codePoint = text.codePointAt(index);
@@ -137,8 +133,9 @@ public final class DisplayWidth {
         int lastGlyph = -1;
         int cursor = start;
         while (cursor < end) {
-            if (isAnsi(text, cursor)) {
-                cursor = skipAnsi(text, cursor);
+            int skipped = skipEscape(text, cursor);
+            if (skipped != cursor) {
+                cursor = skipped;
                 continue;
             }
             lastGlyph = cursor;
@@ -167,16 +164,32 @@ public final class DisplayWidth {
                 || codePoint == 0x3011;
     }
 
-    private static boolean isAnsi(String text, int index) {
-        return text.charAt(index) == '\u001B' && index + 1 < text.length() && text.charAt(index + 1) == '[';
-    }
-
-    private static int skipAnsi(String text, int index) {
-        index += 2;
-        while (index < text.length() && text.charAt(index) != 'm') {
-            index++;
+    static int skipEscape(String text, int index) {
+        if (index >= text.length() || text.charAt(index) != '\u001B' || index + 1 >= text.length()) {
+            return index;
         }
-        return index < text.length() ? index + 1 : index;
+        char kind = text.charAt(index + 1);
+        if (kind == '[') {
+            int cursor = index + 2;
+            while (cursor < text.length() && text.charAt(cursor) != 'm') {
+                cursor++;
+            }
+            return cursor < text.length() ? cursor + 1 : cursor;
+        }
+        if (kind == ']') {
+            int cursor = index + 2;
+            while (cursor < text.length()) {
+                if (text.charAt(cursor) == '\u0007') {
+                    return cursor + 1;
+                }
+                if (text.charAt(cursor) == '\u001B' && cursor + 1 < text.length() && text.charAt(cursor + 1) == '\\') {
+                    return cursor + 2;
+                }
+                cursor++;
+            }
+            return cursor;
+        }
+        return index;
     }
 
     private static boolean isWide(int codePoint) {

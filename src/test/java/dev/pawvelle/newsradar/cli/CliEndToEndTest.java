@@ -111,7 +111,8 @@ class CliEndToEndTest {
 
             Outcome stats = run(config, database, "", "stats");
             assertEquals(0, stats.code(), stats.stderr());
-            assertTrue(stats.stdout().contains("文章    1"));
+            assertTrue(stats.stdout().contains("文章总数  1"));
+            assertTrue(stats.stdout().contains("启用来源"));
 
             Path json = directory.resolve("out.json");
             Outcome exported = run(config, database, "", "export", "--format", "json", "--out", json.toString());

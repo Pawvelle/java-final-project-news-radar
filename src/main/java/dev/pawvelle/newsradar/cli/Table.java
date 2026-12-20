@@ -14,7 +14,7 @@ public final class Table {
                                 boolean[] rightAlign,
                                 int maxWidth,
                                 int flexColumn) {
-        return render(headers, rows, rightAlign, maxWidth, flexColumn, -1, List.of(), "", "");
+        return render(headers, rows, rightAlign, maxWidth, flexColumn, -1, List.of(), "", "", null);
     }
 
     public static String render(List<String> headers,
@@ -25,7 +25,8 @@ public final class Table {
                                 int highlightColumn,
                                 List<String> keywords,
                                 String open,
-                                String close) {
+                                String close,
+                                String[] columnPaint) {
         int columns = headers.size();
         int[] widths = new int[columns];
         for (int index = 0; index < columns; index++) {
@@ -39,7 +40,7 @@ public final class Table {
         }
         fit(headers, widths, Math.max(columns * 4, maxWidth), flexColumn);
         StringBuilder builder = new StringBuilder();
-        appendRow(builder, headers, widths, rightAlign, false, -1, List.of(), "", "");
+        appendRow(builder, headers, widths, rightAlign, false, -1, List.of(), "", "", null);
         builder.append('\n');
         for (int index = 0; index < columns; index++) {
             if (index > 0) {
@@ -53,7 +54,7 @@ public final class Table {
             for (int index = 0; index < columns; index++) {
                 values.add(cell(row, index));
             }
-            appendRow(builder, values, widths, rightAlign, true, highlightColumn, keywords, open, close);
+            appendRow(builder, values, widths, rightAlign, true, highlightColumn, keywords, open, close, columnPaint);
         }
         return builder.toString();
     }
@@ -91,7 +92,8 @@ public final class Table {
                                   int highlightColumn,
                                   List<String> keywords,
                                   String open,
-                                  String close) {
+                                  String close,
+                                  String[] columnPaint) {
         for (int index = 0; index < widths.length; index++) {
             if (index > 0) {
                 builder.append(" | ");
@@ -99,6 +101,9 @@ public final class Table {
             String visible = DisplayWidth.truncate(cell(values, index), widths[index]);
             if (index == highlightColumn) {
                 visible = Highlighter.highlight(visible, keywords, open, close);
+            } else if (columnPaint != null && index < columnPaint.length
+                    && columnPaint[index] != null && !columnPaint[index].isEmpty()) {
+                visible = columnPaint[index] + visible + close;
             }
             boolean right = alignData && rightAlign != null && index < rightAlign.length && rightAlign[index];
             builder.append(right ? DisplayWidth.padLeft(visible, widths[index]) : DisplayWidth.padRight(visible, widths[index]));

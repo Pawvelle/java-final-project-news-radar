@@ -113,7 +113,7 @@ class InteractiveEofTest {
 
         @Override
         public StatsReport stats() {
-            return new StatsReport(0, 0, 0, null, List.of(), List.of(), List.of());
+            return new StatsReport(0, 0, 0, 0, null, List.of(), List.of(), List.of());
         }
 
         @Override

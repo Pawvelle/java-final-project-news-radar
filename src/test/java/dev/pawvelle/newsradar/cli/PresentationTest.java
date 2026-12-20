@@ -1,6 +1,7 @@
 package dev.pawvelle.newsradar.cli;
 
 import dev.pawvelle.newsradar.domain.Article;
+import dev.pawvelle.newsradar.cli.widget.Widgets;
 import dev.pawvelle.newsradar.util.DisplayWidth;
 import org.junit.jupiter.api.Test;
 
@@ -81,7 +82,8 @@ class PresentationTest {
         assertTrue(drawn.contains("█"));
         assertTrue(drawn.contains("▀"));
         assertTrue(drawn.contains("/crawl"));
-        assertTrue(drawn.contains("2 个来源已启用"));
+        assertTrue(drawn.contains("2 源已启用 · 27 篇"));
+        assertTrue(drawn.contains("技巧"));
         assertFalse(drawn.contains("\u001B"));
 
         List<String> colored = WelcomeCard.render(
@@ -179,6 +181,9 @@ class PresentationTest {
             if (!inBody || line.isBlank()) {
                 continue;
             }
+            if (line.contains("/list")) {
+                break;
+            }
             assertTrue(line.startsWith("▎ "), line);
             String content = line.substring("▎ ".length());
             assertFalse(content.startsWith("，"), line);
@@ -192,5 +197,40 @@ class PresentationTest {
         String highlighted = Highlighter.highlight("关于奖学金的通知", List.of("奖学金"), "\u001B[33m", "\u001B[0m");
         assertTrue(highlighted.contains("\u001B[33m奖学金\u001B[0m"));
         assertEquals(DisplayWidth.width("关于奖学金的通知"), DisplayWidth.width(highlighted));
+    }
+
+    @Test
+    void panelsSectionsAndLinksKeepDisplayWidth() {
+        List<String> panel = Widgets.panel("概览", List.of("文章  1", "订阅  0"), false);
+        int width = DisplayWidth.width(panel.get(0));
+        for (String line : panel) {
+            assertEquals(width, DisplayWidth.width(line), line);
+        }
+        assertTrue(panel.get(0).startsWith("╭"));
+        assertTrue(panel.get(panel.size() - 1).startsWith("╰"));
+
+        String section = Widgets.section("资讯归档", "共 2 篇", 40, false);
+        assertTrue(section.contains("◈ 资讯归档"));
+        assertTrue(section.contains("共 2 篇"));
+        assertTrue(DisplayWidth.width(section) <= 40);
+
+        String linked = Widgets.hyperlink("https://example.com/a", true);
+        assertEquals(DisplayWidth.width("https://example.com/a"), DisplayWidth.width(linked));
+        assertTrue(linked.contains("https://example.com/a"));
+        assertEquals("https://example.com/a", Widgets.hyperlink("https://example.com/a", false));
+
+        String meter = Widgets.meter(3, 6, false);
+        assertTrue(meter.contains("█"));
+        assertTrue(meter.contains("░"));
+    }
+
+    @Test
+    void slashCompletionOffersCommandsAndSourceIds() {
+        assertTrue(Suggestions.complete("/he", List.of()).contains("/help"));
+        assertTrue(Suggestions.complete("/sources ", List.of("hue-news")).contains("enable"));
+        assertTrue(Suggestions.complete("/sources enable ", List.of("hue-news")).contains("hue-news"));
+        assertTrue(Suggestions.complete("/crawl h", List.of("hue-news", "bbc-news")).contains("hue-news"));
+        assertFalse(Suggestions.complete("/crawl h", List.of("hue-news")).contains("bbc-news"));
+        assertTrue(Suggestions.complete("奖学金", List.of("hue-news")).isEmpty());
     }
 }

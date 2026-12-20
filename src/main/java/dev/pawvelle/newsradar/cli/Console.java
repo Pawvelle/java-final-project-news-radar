@@ -1,5 +1,7 @@
 package dev.pawvelle.newsradar.cli;
 
+import dev.pawvelle.newsradar.cli.theme.Palette;
+import dev.pawvelle.newsradar.cli.widget.Widgets;
 import dev.pawvelle.newsradar.config.SourceDefinition;
 import dev.pawvelle.newsradar.domain.Article;
 import dev.pawvelle.newsradar.domain.ArticlePage;
@@ -20,13 +22,12 @@ import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
 
 public final class Console {
-    static final String ACCENT_CODE = "\u001B[38;5;211m";
-    private static final String BLUSH_CODE = "\u001B[38;5;218m";
-    private static final String RESET = "\u001B[0m";
-    private static final String DIM_CODE = "\u001B[38;5;245m";
-    private static final String GREEN_CODE = "\u001B[38;5;114m";
-    private static final String RED_CODE = "\u001B[38;5;203m";
-    private static final String BOLD = "\u001B[1m";
+    static final String ACCENT_CODE = Palette.ROSE;
+    private static final String BLUSH_CODE = Palette.BLUSH;
+    private static final String RESET = Palette.RESET;
+    private static final String DIM_CODE = Palette.SLATE;
+    private static final String GREEN_CODE = Palette.MINT;
+    private static final String RED_CODE = Palette.CORAL;
     private static final String[] STARS = {"·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"};
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
             .withZone(ZoneId.systemDefault());
@@ -88,7 +89,8 @@ public final class Console {
                 """);
     }
 
-    public void welcome(String version, String config, String database, int enabled, int articles) {
+    public void welcome(String version, String config, String database, int enabled, int articles,
+                        int subscriptions, String lastCrawl) {
         int frames = animated() ? WelcomeCard.PIXELS.length : 1;
         int start = animated() ? 0 : WelcomeCard.PIXELS.length - 1;
         List<String> drawn = List.of();
@@ -96,7 +98,8 @@ public final class Console {
             if (!drawn.isEmpty()) {
                 out.print("\u001B[" + drawn.size() + "A\u001B[1G");
             }
-            drawn = WelcomeCard.render(start + step, version, config, database, enabled, articles, color);
+            drawn = WelcomeCard.render(start + step, version, config, database, enabled, articles,
+                    subscriptions, lastCrawl, color);
             for (String line : drawn) {
                 out.println(line);
             }
@@ -106,6 +109,10 @@ public final class Console {
             }
         }
         out.println();
+    }
+
+    public void rule() {
+        out.println(dim("─".repeat(Math.max(8, width()))));
     }
 
     public void inputArea(String hint) {
@@ -154,7 +161,7 @@ public final class Console {
         }
         StringBuilder colored = new StringBuilder();
         for (char cell : bar) {
-            colored.append(cell == '░' ? "\u001B[38;5;218m" : ACCENT_CODE).append(cell);
+            colored.append(cell == '░' ? BLUSH_CODE : ACCENT_CODE).append(cell);
         }
         return colored + RESET;
     }
@@ -181,27 +188,38 @@ public final class Console {
     }
 
     public void slashHelp() {
-        String[][] rows = {
-                {"/crawl [标识]", "抓取已启用的来源"},
-                {"/list [页]", "按页列出文章"},
-                {"/search 关键词", "多个词同时匹配"},
-                {"/show 编号", "查看正文"},
-                {"/sources", "查看来源"},
-                {"/sources enable", "启用一个来源"},
-                {"/sources disable", "停用一个来源"},
-                {"/sub add 关键词", "添加订阅"},
-                {"/sub remove 关键词", "删除订阅"},
-                {"/stats", "查看统计"},
-                {"/export [md|json]", "导出归档"},
-                {"/clear", "清屏"},
-                {"/exit", "退出"}
-        };
         out.println();
-        for (String[] row : rows) {
-            out.println("  " + DisplayWidth.padRight(row[0], 22) + "  " + dim(row[1]));
-        }
-        out.println();
+        printPanel("采集与阅读", List.of(
+                helpRow("/crawl [标识]", "抓取已启用的来源"),
+                helpRow("/list [页]", "按页列出文章"),
+                helpRow("/search 关键词", "多个词同时匹配"),
+                helpRow("/show 编号", "查看正文")
+        ));
+        printPanel("管理与配置", List.of(
+                helpRow("/sources", "查看来源"),
+                helpRow("/sources enable", "启用一个来源"),
+                helpRow("/sources disable", "停用一个来源"),
+                helpRow("/sub add 关键词", "添加订阅"),
+                helpRow("/sub remove 关键词", "删除订阅")
+        ));
+        printPanel("统计与导出", List.of(
+                helpRow("/stats", "查看统计"),
+                helpRow("/export [md|json]", "导出归档"),
+                helpRow("/clear", "清屏"),
+                helpRow("/exit", "退出")
+        ));
         out.println(dim("  不带斜杠的文字会直接搜索。输入文章编号可打开正文。"));
+        out.println();
+    }
+
+    private String helpRow(String command, String description) {
+        return accent(DisplayWidth.padRight(command, 22)) + "  " + dim(description);
+    }
+
+    private void printPanel(String title, List<String> rows) {
+        for (String line : Widgets.panel(title, rows, color)) {
+            out.println(line);
+        }
         out.println();
     }
 
@@ -284,9 +302,10 @@ public final class Console {
                 out.println(dim("  ⎿  ") + red("✗ ") + result.error() + dim(partial));
             }
         }
+        out.println(dim("新增 " + report.newCount() + " · 耗时 " + duration(report.duration())
+                + " · 订阅命中 " + matches.size()));
         out.println();
         if (matches.isEmpty()) {
-            out.println(dim("订阅命中  0"));
             return;
         }
         out.println(accent("⏺ ") + "订阅命中");
@@ -302,9 +321,15 @@ public final class Console {
             return;
         }
         out.println();
+        out.println(Widgets.section("资讯归档",
+                "共 " + page.total() + " 篇 · 第 " + page.page() + "/" + page.totalPages() + " 页",
+                width(), color));
         printTable(articleTable(page.articles(), List.of()));
         out.println();
-        out.println(dim("第 " + page.page() + "/" + page.totalPages() + " 页，共 " + page.total() + " 篇"));
+    }
+
+    public void pagerHints() {
+        out.println(dim("[n] 下一页  [p] 上一页  [编号] 阅读  [q] 返回"));
     }
 
     public void search(List<SearchHit> hits, int total, int page, int pages, List<String> keywords) {
@@ -316,8 +341,9 @@ public final class Console {
         for (SearchHit hit : hits) {
             articles.add(hit.article());
         }
+        String query = keywords == null || keywords.isEmpty() ? "" : String.join(" ", keywords);
         out.println();
-        out.println("结果  " + total);
+        out.println(Widgets.section("搜索结果 · " + query, "共 " + total + " 篇", width(), color));
         printTable(articleTable(articles, keywords));
         if (pages > 1) {
             out.println();
@@ -326,16 +352,22 @@ public final class Console {
     }
 
     public void article(Article article, List<String> keywords) {
-        out.println();
-        printWrapped(article.title(), keywords, true);
         String date = article.publishDate() == null ? "—" : article.publishDate().toString();
-        out.println(accent("▎ ") + dim(date + "  ·  " + article.sourceName()));
-        out.println(accent("▎ ") + dim(article.canonicalUrl()));
+        String url = Widgets.hyperlink(article.canonicalUrl(), animated());
+        out.println();
+        for (String line : Widgets.panel("文章编号 " + article.id(), List.of(
+                cream(article.title()),
+                accent(article.sourceName()) + dim("  ·  " + date),
+                dim(url)
+        ), color)) {
+            out.println(line);
+        }
         out.println();
         callout("摘要", article.summary().isBlank() ? "（无）" : article.summary(), keywords);
         out.println();
         callout("正文", article.body().isBlank() ? "（无）" : article.body(), keywords);
         out.println();
+        out.println(dim("输入 /list 返回列表 · 输入编号继续阅读"));
     }
 
     private void callout(String label, String text, List<String> keywords) {
@@ -346,55 +378,70 @@ public final class Console {
         }
     }
 
-    private void printWrapped(String text, List<String> keywords, boolean emphasize) {
-        int columns = Math.max(8, width());
-        for (String line : DisplayWidth.wrap(text, columns)) {
-            String shown = highlight(line, keywords);
-            out.println(emphasize ? bold(shown) : shown);
-        }
-    }
-
     public void sources(List<SourceDefinition> sources) {
         if (sources.isEmpty()) {
             out.println("还没有资讯源。");
             return;
         }
         out.println();
+        out.println(Widgets.section("资讯源", "共 " + sources.size() + " 个", width(), color));
         for (SourceDefinition source : sources) {
-            String mark = source.enabled() ? green("●") + " 启用" : dim("○ 停用");
-            String kind = "html".equals(source.type().configValue()) ? blush(" HTML ") : dim(" RSS ");
-            out.println("  " + mark + "  " + kind + "  " + DisplayWidth.padRight(source.id(), 16)
-                    + "  " + source.name());
+            String mark = source.enabled() ? green("● 启用") : dim("○ 停用");
+            String kind = "html".equals(source.type().configValue())
+                    ? blush("HTML")
+                    : Palette.lavender("RSS", color);
+            out.println("  " + DisplayWidth.padRight(mark, 8) + "  " + DisplayWidth.padRight(kind, 6)
+                    + "  " + DisplayWidth.padRight(source.id(), 16) + "  " + source.name());
         }
+        out.println();
+        out.println(dim("/sources enable 标识    /sources disable 标识    /sources add --type rss --id ..."));
         out.println();
     }
 
     public void subscriptions(List<String> keywords) {
-        if (keywords.isEmpty()) {
-            out.println("还没有订阅关键词。");
-            return;
+        out.println();
+        out.println(Widgets.section("订阅", keywords == null ? "0" : Integer.toString(keywords.size()), width(), color));
+        if (keywords == null || keywords.isEmpty()) {
+            out.println(dim("  还没有订阅关键词。"));
+        } else {
+            for (String keyword : keywords) {
+                out.println("  " + accent("● ") + keyword);
+            }
         }
         out.println();
-        for (String keyword : keywords) {
-            out.println("  " + keyword);
+        out.println(dim("/sub add 关键词    /sub remove 关键词"));
+        out.println();
+    }
+
+    public void exported(String format, String path, int count) {
+        String badge = "json".equalsIgnoreCase(format) ? blush("JSON") : accent("MD");
+        out.println();
+        for (String line : Widgets.panel("导出完成", List.of(
+                green("✓ ") + "已导出 " + count + " 篇",
+                badge + dim("  " + path)
+        ), color)) {
+            out.println(line);
         }
         out.println();
     }
 
     public void stats(StatsReport report) {
-        out.println();
-        out.println("文章    " + report.articleCount());
-        out.println("资讯源  " + report.sourceCount());
-        out.println("订阅    " + report.subscriptionCount());
-        if (report.lastCrawl() == null) {
-            out.println("最近爬取  还没有");
-        } else {
+        String lastText = "还没有";
+        if (report.lastCrawl() != null) {
             StatsReport.LastCrawl last = report.lastCrawl();
-            String state = last.success() ? green("✓") : red("✗");
-            out.println("最近爬取  " + TIME.format(last.finishedAt()) + "  " + state + "  新增 " + last.newCount());
+            lastText = TIME.format(last.finishedAt()) + (last.success() ? "  ✓" : "  ✗");
         }
         out.println();
-        out.println("来源");
+        for (String line : Widgets.panel("概览", List.of(
+                "文章总数  " + report.articleCount()
+                        + "    启用来源  " + report.enabledCount()
+                        + "    订阅关键词  " + report.subscriptionCount()
+                        + "    最近爬取  " + lastText
+        ), color)) {
+            out.println(line);
+        }
+        out.println();
+        out.println(Widgets.section("来源分布", "", width(), color));
         if (report.sources().isEmpty()) {
             out.println(dim("  （无）"));
         }
@@ -407,7 +454,7 @@ public final class Console {
             out.println("  " + meter(source.count(), sourceMax));
         }
         out.println();
-        out.println("订阅");
+        out.println(Widgets.section("订阅命中", "", width(), color));
         if (report.keywords().isEmpty()) {
             out.println(dim("  （无）"));
         }
@@ -421,7 +468,7 @@ public final class Console {
             out.println("  " + meter(keyword.count(), keywordMax));
         }
         out.println();
-        out.println("最近文章");
+        out.println(Widgets.section("最近收录", "", width(), color));
         if (report.recent().isEmpty()) {
             out.println(dim("  （无）"));
             out.println();
@@ -455,6 +502,9 @@ public final class Console {
         }
         String open = color ? ACCENT_CODE : "";
         String close = color ? RESET : "";
+        String[] paint = color
+                ? new String[]{ACCENT_CODE, DIM_CODE, BLUSH_CODE, ""}
+                : null;
         return Table.render(
                 headers,
                 rows,
@@ -464,7 +514,8 @@ public final class Console {
                 keywords.isEmpty() ? -1 : 3,
                 keywords,
                 open,
-                close
+                close,
+                paint
         );
     }
 
@@ -476,20 +527,15 @@ public final class Console {
     }
 
     private String meter(long count, long max) {
-        int cells = 12;
-        int filled = max <= 0 || count <= 0 ? 0 : Math.max(1, (int) Math.round(count * (double) cells / max));
-        filled = Math.min(cells, filled);
-        StringBuilder bar = new StringBuilder();
-        for (int index = 0; index < cells; index++) {
-            if (index < filled - 1) {
-                bar.append(accent("█"));
-            } else if (index == filled - 1) {
-                bar.append(blush("▓"));
-            } else {
-                bar.append(dim("░"));
-            }
-        }
-        return bar.toString();
+        return Widgets.meter(count, max, color);
+    }
+
+    private String cream(String text) {
+        return Palette.cream(text, color);
+    }
+
+    public String editorPrompt() {
+        return accent("❯ ");
     }
 
     private String accent(String text) {
@@ -510,10 +556,6 @@ public final class Console {
 
     private String red(String text) {
         return color ? RED_CODE + text + RESET : text;
-    }
-
-    private String bold(String text) {
-        return color ? BOLD + text + RESET : text;
     }
 
     private static void pause(long millis) {

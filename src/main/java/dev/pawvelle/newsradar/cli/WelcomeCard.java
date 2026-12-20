@@ -1,5 +1,6 @@
 package dev.pawvelle.newsradar.cli;
 
+import dev.pawvelle.newsradar.cli.theme.Palette;
 import dev.pawvelle.newsradar.util.DisplayWidth;
 
 import java.util.ArrayList;
@@ -11,9 +12,9 @@ import java.util.List;
 final class WelcomeCard {
     static final int MASCOT_WIDTH = 16;
     private static final int LEFT = 26;
-    static final String ROSE = "\u001B[38;5;211m";
-    static final String BLUSH = "\u001B[38;5;218m";
-    static final String GRAY = "\u001B[38;5;245m";
+    static final String ROSE = Palette.ROSE;
+    static final String BLUSH = Palette.BLUSH;
+    static final String GRAY = Palette.SLATE;
 
     private static final String[] FRAME_A = {
             "..OO.......OO...",
@@ -66,6 +67,18 @@ final class WelcomeCard {
                                int enabled,
                                int articles,
                                boolean color) {
+        return render(frame, version, config, database, enabled, articles, 0, "还没有", color);
+    }
+
+    static List<String> render(int frame,
+                               String version,
+                               String config,
+                               String database,
+                               int enabled,
+                               int articles,
+                               int subscriptions,
+                               String lastCrawl,
+                               boolean color) {
         String[] pixels = PIXELS[Math.floorMod(frame, PIXELS.length)];
         List<String> mascot = raster(pixels, color);
         List<String> left = new ArrayList<>();
@@ -79,11 +92,16 @@ final class WelcomeCard {
         right.add(paint("开始", Style.PLAIN, color));
         right.add(paint("/crawl    抓取已启用来源", Style.DIM, color));
         right.add(paint("关键词    直接搜索归档", Style.DIM, color));
+        right.add(paint("/show     打开一篇正文", Style.DIM, color));
         right.add(paint("/help     查看全部命令", Style.DIM, color));
         right.add("");
         right.add(paint("状态", Style.PLAIN, color));
-        right.add(paint(enabled + " 个来源已启用", Style.DIM, color));
-        right.add(paint(articles + " 篇文章", Style.DIM, color));
+        right.add(paint(enabled + " 源已启用 · " + articles + " 篇", Style.DIM, color));
+        right.add(paint(subscriptions + " 个订阅", Style.DIM, color));
+        right.add(paint("最近  " + (lastCrawl == null || lastCrawl.isBlank() ? "还没有" : lastCrawl), Style.DIM, color));
+        right.add(paint("技巧", Style.PLAIN, color));
+        right.add(paint("输入编号即可阅读", Style.DIM, color));
+        right.add(paint("Ctrl+D 退出", Style.DIM, color));
 
         int rows = Math.max(left.size(), right.size());
         while (left.size() < rows) {

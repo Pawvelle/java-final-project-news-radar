@@ -207,9 +207,11 @@ public final class RadarService implements Radar {
         for (String keyword : subscriptions.list()) {
             keywords.add(new StatsReport.KeywordCount(keyword, articles.countContaining(keyword)));
         }
+        int enabled = (int) configured.stream().filter(SourceDefinition::enabled).count();
         return new StatsReport(
                 articles.count(null),
                 configured.size(),
+                enabled,
                 keywords.size(),
                 logs.latest().orElse(null),
                 rows,
