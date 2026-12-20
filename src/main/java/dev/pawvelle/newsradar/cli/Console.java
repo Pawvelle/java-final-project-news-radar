@@ -108,6 +108,10 @@ public final class Console {
         }
         out.print("\u001B[?25l");
         try {
+            // JLine 把状态条钉在末行时会先换行，真实终端因此上滚一行。
+            // 状态条安装和第一条命令各上滚一次，两行空白把卡片顶边留在屏幕里。
+            out.println();
+            out.println();
             List<String> drawn = List.of();
             int frames = WelcomeCard.INTRO_FRAMES;
             for (int tick = 0; tick < frames; tick++) {
