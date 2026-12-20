@@ -164,7 +164,7 @@ public final class DisplayWidth {
                 || codePoint == 0x3011;
     }
 
-    static int skipEscape(String text, int index) {
+    public static int skipEscape(String text, int index) {
         if (index >= text.length() || text.charAt(index) != '\u001B' || index + 1 >= text.length()) {
             return index;
         }

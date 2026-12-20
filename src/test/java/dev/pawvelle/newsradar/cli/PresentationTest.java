@@ -15,6 +15,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PresentationTest {
@@ -103,6 +104,96 @@ class PresentationTest {
         assertTrue(coloredText.contains("255;245;248"));
         assertTrue(coloredText.contains("255;216;102"));
         assertTrue(coloredText.contains("255;135;175"));
+        assertFalse(coloredText.contains("255;243;176"));
+
+        assertEquals(14, card.size());
+        assertTrue(card.size() + 3 <= 24, "startup must stay inside a 26-row terminal");
+        String catLine = card.stream().filter(line -> line.contains("█")).findFirst().orElseThrow();
+        String left = catLine.substring(1, 1 + 26);
+        String rasterLine = WelcomeCard.raster(WelcomeCard.PIXELS[WelcomeCard.PIXELS.length - 1], false).get(0);
+        assertEquals(5, left.indexOf(rasterLine), left);
+        String labelLine = card.stream().filter(line -> line.contains("资讯雷达") && line.contains("│")).findFirst().orElseThrow();
+        assertEquals(9, labelLine.substring(1, 1 + 26).indexOf("资讯雷达"));
+        int trick = drawn.indexOf("技巧");
+        int status = drawn.indexOf("最近");
+        assertTrue(status > 0 && trick > status);
+        assertTrue(drawn.substring(status, trick).contains("\n│"));
+
+        List<String> finale = WelcomeCard.intro(WelcomeCard.INTRO_FRAMES - 1, "1.0.0", "config/sources.json",
+                "data/news-radar.db", 2, 27, 0, "还没有", true);
+        assertEquals(card.size(), finale.size());
+        for (int tick = 0; tick < WelcomeCard.INTRO_FRAMES; tick++) {
+            List<String> frame = WelcomeCard.intro(tick, "1.0.0", "config/sources.json", "data/news-radar.db",
+                    2, 27, 0, "还没有", true);
+            assertEquals(card.size(), frame.size(), "tick " + tick);
+            int frameWidth = DisplayWidth.width(frame.get(0));
+            assertEquals(coloredWidth, frameWidth, "tick " + tick);
+            for (String line : frame) {
+                assertEquals(frameWidth, DisplayWidth.width(line), line);
+            }
+        }
+        String flash = String.join("\n", WelcomeCard.intro(10, "1.0.0", "config/sources.json",
+                "data/news-radar.db", 2, 27, 0, "还没有", true));
+        assertTrue(flash.contains("255;243;176"));
+        String jump = String.join("\n", WelcomeCard.intro(6, "1.0.0", "config/sources.json",
+                "data/news-radar.db", 2, 27, 0, "还没有", true));
+        assertTrue(jump.contains("✦"));
+        assertNotEquals(String.join("\n", WelcomeCard.intro(4, "1.0.0", "config/sources.json",
+                "data/news-radar.db", 2, 27, 0, "还没有", true)), coloredText);
+    }
+
+    @Test
+    void introHidesTheCursorAndPipesStayPlain() {
+        ByteArrayOutputStream animatedOut = new ByteArrayOutputStream();
+        Console animated = new Console(
+                new PrintStream(animatedOut, true, StandardCharsets.UTF_8),
+                new PrintStream(OutputStream.nullOutputStream(), true, StandardCharsets.UTF_8),
+                true,
+                true
+        );
+        long started = System.nanoTime();
+        animated.welcome("1.0.0", "config/sources.json", "data/news-radar.db", 2, 0, 0, "还没有");
+        long elapsed = System.nanoTime() - started;
+        String movie = animatedOut.toString(StandardCharsets.UTF_8);
+        assertTrue(movie.startsWith("\u001B[?25l"), movie);
+        assertTrue(movie.contains("\u001B[?25h"));
+        assertTrue(movie.contains("\u001B[2K"));
+        assertTrue(movie.contains("✦") || movie.contains("✻"));
+        assertTrue(elapsed >= 1_000_000_000L && elapsed < 2_500_000_000L, Long.toString(elapsed));
+
+        ByteArrayOutputStream plainOut = new ByteArrayOutputStream();
+        Console plain = new Console(
+                new PrintStream(plainOut, true, StandardCharsets.UTF_8),
+                new PrintStream(OutputStream.nullOutputStream(), true, StandardCharsets.UTF_8),
+                false,
+                false
+        );
+        plain.welcome("1.0.0", "config/sources.json", "data/news-radar.db", 2, 0, 0, "还没有");
+        String still = plainOut.toString(StandardCharsets.UTF_8);
+        assertFalse(still.contains("\u001B"));
+        assertTrue(still.contains("资讯雷达"));
+        assertTrue(still.contains("█"));
+    }
+
+    @Test
+    void helpCardsShareOneWidth() {
+        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
+        Console console = new Console(
+                new PrintStream(stdout, true, StandardCharsets.UTF_8),
+                new PrintStream(OutputStream.nullOutputStream(), true, StandardCharsets.UTF_8),
+                false,
+                false
+        );
+        console.slashHelp();
+        List<Integer> widths = new java.util.ArrayList<>();
+        for (String line : stdout.toString(StandardCharsets.UTF_8).split("\n")) {
+            if (line.startsWith("╭")) {
+                widths.add(DisplayWidth.width(line));
+            }
+        }
+        assertEquals(3, widths.size(), widths.toString());
+        assertEquals(widths.get(0), widths.get(1));
+        assertEquals(widths.get(0), widths.get(2));
     }
 
     @Test

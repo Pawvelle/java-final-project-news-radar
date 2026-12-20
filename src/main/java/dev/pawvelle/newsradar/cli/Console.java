@@ -91,33 +91,53 @@ public final class Console {
 
     public void welcome(String version, String config, String database, int enabled, int articles,
                         int subscriptions, String lastCrawl) {
-        int frames = animated() ? WelcomeCard.PIXELS.length : 1;
-        int start = animated() ? 0 : WelcomeCard.PIXELS.length - 1;
-        List<String> drawn = List.of();
-        for (int step = 0; step < frames; step++) {
-            if (!drawn.isEmpty()) {
-                out.print("\u001B[" + drawn.size() + "A\u001B[1G");
-            }
-            drawn = WelcomeCard.render(start + step, version, config, database, enabled, articles,
-                    subscriptions, lastCrawl, color);
-            for (String line : drawn) {
+        if (!animated()) {
+            for (String line : WelcomeCard.render(
+                    WelcomeCard.PIXELS.length - 1,
+                    version,
+                    config,
+                    database,
+                    enabled,
+                    articles,
+                    subscriptions,
+                    lastCrawl,
+                    color)) {
                 out.println(line);
             }
-            out.flush();
-            if (animated() && step + 1 < frames) {
-                pause(300);
-            }
+            return;
         }
-        out.println();
+        out.print("\u001B[?25l");
+        try {
+            List<String> drawn = List.of();
+            int frames = WelcomeCard.INTRO_FRAMES;
+            for (int tick = 0; tick < frames; tick++) {
+                if (!drawn.isEmpty()) {
+                    out.print("\u001B[" + drawn.size() + "A\u001B[1G");
+                }
+                drawn = WelcomeCard.intro(tick, version, config, database, enabled, articles,
+                        subscriptions, lastCrawl, true);
+                for (String line : drawn) {
+                    out.print("\u001B[2K");
+                    out.println(line);
+                }
+                out.flush();
+                if (tick + 1 < frames) {
+                    pause(100);
+                }
+            }
+        } finally {
+            out.print("\u001B[?25h");
+            out.flush();
+        }
     }
 
     public void rule() {
-        out.println(dim("─".repeat(Math.max(8, width()))));
+        out.println(dim("─".repeat(ruleWidth())));
     }
 
     public void inputArea(String hint) {
         pendingHint = hint == null ? "" : hint;
-        out.println(dim("─".repeat(Math.max(8, width()))));
+        out.println(dim("─".repeat(ruleWidth())));
         out.println(accent("❯ "));
         out.println(dim(pendingHint));
         if (tty) {
@@ -180,6 +200,10 @@ public final class Console {
         return occupiedRows(DisplayWidth.width(text), termWidth);
     }
 
+    private int ruleWidth() {
+        return Math.max(8, width() - 1);
+    }
+
     private static int occupiedRows(int contentWidth, int termWidth) {
         if (termWidth <= 0 || contentWidth <= 0) {
             return 1;
@@ -188,39 +212,45 @@ public final class Console {
     }
 
     public void slashHelp() {
+        List<String> titles = List.of("采集与阅读", "管理与配置", "统计与导出");
+        List<List<String>> bodies = List.of(
+                List.of(
+                        helpRow("/crawl [标识]", "抓取已启用的来源"),
+                        helpRow("/list [页]", "按页列出文章"),
+                        helpRow("/search 关键词", "多个词同时匹配"),
+                        helpRow("/show 编号", "查看正文")
+                ),
+                List.of(
+                        helpRow("/sources", "查看来源"),
+                        helpRow("/sources enable", "启用一个来源"),
+                        helpRow("/sources disable", "停用一个来源"),
+                        helpRow("/sub add 关键词", "添加订阅"),
+                        helpRow("/sub remove 关键词", "删除订阅")
+                ),
+                List.of(
+                        helpRow("/stats", "查看统计"),
+                        helpRow("/export [md|json]", "导出归档"),
+                        helpRow("/clear", "清屏"),
+                        helpRow("/exit", "退出")
+                )
+        );
+        int inner = 0;
+        for (int index = 0; index < titles.size(); index++) {
+            inner = Math.max(inner, Widgets.innerWidth(titles.get(index), bodies.get(index)));
+        }
         out.println();
-        printPanel("采集与阅读", List.of(
-                helpRow("/crawl [标识]", "抓取已启用的来源"),
-                helpRow("/list [页]", "按页列出文章"),
-                helpRow("/search 关键词", "多个词同时匹配"),
-                helpRow("/show 编号", "查看正文")
-        ));
-        printPanel("管理与配置", List.of(
-                helpRow("/sources", "查看来源"),
-                helpRow("/sources enable", "启用一个来源"),
-                helpRow("/sources disable", "停用一个来源"),
-                helpRow("/sub add 关键词", "添加订阅"),
-                helpRow("/sub remove 关键词", "删除订阅")
-        ));
-        printPanel("统计与导出", List.of(
-                helpRow("/stats", "查看统计"),
-                helpRow("/export [md|json]", "导出归档"),
-                helpRow("/clear", "清屏"),
-                helpRow("/exit", "退出")
-        ));
+        for (int index = 0; index < titles.size(); index++) {
+            for (String line : Widgets.panel(titles.get(index), bodies.get(index), color, inner)) {
+                out.println(line);
+            }
+            out.println();
+        }
         out.println(dim("  不带斜杠的文字会直接搜索。输入文章编号可打开正文。"));
         out.println();
     }
 
     private String helpRow(String command, String description) {
         return accent(DisplayWidth.padRight(command, 22)) + "  " + dim(description);
-    }
-
-    private void printPanel(String title, List<String> rows) {
-        for (String line : Widgets.panel(title, rows, color)) {
-            out.println(line);
-        }
-        out.println();
     }
 
     public void clearScreen() {

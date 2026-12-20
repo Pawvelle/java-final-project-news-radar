@@ -13,13 +13,23 @@ public final class Widgets {
     private Widgets() {
     }
 
-    public static List<String> panel(String title, List<String> body, boolean color) {
+    public static int innerWidth(String title, List<String> body) {
         List<String> lines = body == null ? List.of() : body;
         int content = 0;
         for (String line : lines) {
             content = Math.max(content, DisplayWidth.width(line));
         }
-        int inner = Math.max(24, Math.max(DisplayWidth.width(title) + 4, content + 2));
+        String heading = title == null ? "" : title;
+        return Math.max(24, Math.max(DisplayWidth.width(heading) + 4, content + 2));
+    }
+
+    public static List<String> panel(String title, List<String> body, boolean color) {
+        return panel(title, body, color, innerWidth(title, body));
+    }
+
+    public static List<String> panel(String title, List<String> body, boolean color, int minInner) {
+        List<String> lines = body == null ? List.of() : body;
+        int inner = Math.max(minInner, innerWidth(title, lines));
         List<String> rendered = new ArrayList<>();
         String prefix = "─ ";
         String heading = title == null ? "" : title;
