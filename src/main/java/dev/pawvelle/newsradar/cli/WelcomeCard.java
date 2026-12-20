@@ -96,7 +96,7 @@ final class WelcomeCard {
     private static String[] openEyes(String tailUpper, String tailLower) {
         return new String[] {
                 "....#....#....",
-                "..............",
+                "...#e#..#e#...",
                 "...###..###...",
                 "..#eee##eee#..",
                 "#ffyyffffyyff#",
