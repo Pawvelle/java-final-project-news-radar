@@ -92,8 +92,11 @@ public final class DisplayWidth {
                 used += codeWidth;
                 index += Character.charCount(codePoint);
             }
-            while (index < text.length() && text.charAt(index) != '\n' && isTrailingPunctuation(text.codePointAt(index))) {
-                index += Character.charCount(text.codePointAt(index));
+            if (index < text.length() && text.charAt(index) != '\n' && isTrailingPunctuation(text.codePointAt(index))) {
+                int pulled = retreatOneCluster(text, start, index);
+                if (pulled > start) {
+                    index = pulled;
+                }
             }
             lines.add(text.substring(start, index));
             if (index < text.length() && text.charAt(index) == '\n') {
@@ -128,6 +131,23 @@ public final class DisplayWidth {
             return builder.toString();
         }
         return builder + "...";
+    }
+
+    private static int retreatOneCluster(String text, int start, int end) {
+        int lastGlyph = -1;
+        int cursor = start;
+        while (cursor < end) {
+            if (isAnsi(text, cursor)) {
+                cursor = skipAnsi(text, cursor);
+                continue;
+            }
+            lastGlyph = cursor;
+            cursor += Character.charCount(text.codePointAt(cursor));
+        }
+        if (lastGlyph <= start) {
+            return end;
+        }
+        return lastGlyph;
     }
 
     private static boolean isTrailingPunctuation(int codePoint) {

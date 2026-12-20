@@ -6,40 +6,24 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 启动欢迎卡片。半块字符拼成的小猫，耳朵、眼睛和爪子都落在固定宽度里。
+ * 半块像素小猫。每一行终端字用上下两像素叠成，耳朵、眼睛、爪子和右侧卷尾都在格子里。
  */
 final class WelcomeCard {
-    static final int MASCOT_WIDTH = 11;
+    static final int MASCOT_WIDTH = 14;
     private static final int LEFT = 26;
     static final String ROSE = "\u001B[38;5;211m";
     static final String BLUSH = "\u001B[38;5;218m";
     static final String GRAY = "\u001B[38;5;245m";
 
-    static final String[][] FRAMES = {
-            {
-                    "   ▄▀▀▄    ",
-                    "  ▐█▀▀█▌   ",
-                    "   ▀▄▄▀    ",
-                    "   ▘   ▝   "
-            },
-            {
-                    "   ▄▀▀▄    ",
-                    "  ▐█  █▌   ",
-                    "   ▀▄▄▀    ",
-                    "   ▘   ▝   "
-            },
-            {
-                    "  ▄ ▀▀▄    ",
-                    "  ▐█  █▌   ",
-                    "   ▀▄▄▀    ",
-                    "   ▘   ▝   "
-            },
-            {
-                    "   ▄▀▀▄    ",
-                    "  ▐█▄▄█▌   ",
-                    "   ▀██▀    ",
-                    "   ▘▀ ▝    "
-            }
+    /**
+     * 像素：. 空，# 轮廓，f 脸和身体，e 耳内侧，y 眼睛，n 鼻子，c 脸颊。
+     * 最后一帧必须睁着眼。
+     */
+    static final String[][] PIXELS = {
+            openEyes("..######...##.", "..........###."),
+            blink("..######....##", "............#."),
+            openEyes("..######....##", "............#."),
+            openEyes("..######...##.", "..........###.")
     };
 
     private WelcomeCard() {
@@ -52,12 +36,11 @@ final class WelcomeCard {
                                int enabled,
                                int articles,
                                boolean color) {
-        String[] mascot = FRAMES[Math.floorMod(frame, FRAMES.length)];
+        String[] pixels = PIXELS[Math.floorMod(frame, PIXELS.length)];
+        List<String> mascot = raster(pixels, color);
         List<String> left = new ArrayList<>();
         left.add(paint(" 资讯雷达", color ? Style.BLUSH : Style.PLAIN, color));
-        for (String line : mascot) {
-            left.add(paint(line, color ? Style.ACCENT : Style.PLAIN, color));
-        }
+        left.addAll(mascot);
         left.add("");
         left.add(paint(" " + clip(config, LEFT - 3), Style.DIM, color));
         left.add(paint(" " + clip(database, LEFT - 3), Style.DIM, color));
@@ -94,6 +77,87 @@ final class WelcomeCard {
         }
         lines.add(paint("╰" + "─".repeat(inner) + "╯", Style.DIM, color));
         return List.copyOf(lines);
+    }
+
+    static List<String> raster(String[] pixels, boolean color) {
+        List<String> lines = new ArrayList<>();
+        for (int row = 0; row < pixels.length; row += 2) {
+            String upper = pixels[row];
+            String lower = pixels[row + 1];
+            StringBuilder line = new StringBuilder();
+            for (int column = 0; column < upper.length(); column++) {
+                line.append(cell(upper.charAt(column), lower.charAt(column), color));
+            }
+            lines.add(line.toString());
+        }
+        return lines;
+    }
+
+    private static String[] openEyes(String tailUpper, String tailLower) {
+        return new String[] {
+                "....#....#....",
+                "..............",
+                "...###..###...",
+                "..#eee##eee#..",
+                "#ffyyffffyyff#",
+                "#fffcfnnfcfff#",
+                "#fffffccfffff#",
+                ".##ff....ff##.",
+                tailUpper,
+                tailLower
+        };
+    }
+
+    private static String[] blink(String tailUpper, String tailLower) {
+        String[] frame = openEyes(tailUpper, tailLower);
+        frame[4] = "#ffffffffffff#";
+        return frame;
+    }
+
+    private static String cell(char upper, char lower, boolean color) {
+        boolean upperInk = color ? upper != '.' : monoInk(upper);
+        boolean lowerInk = color ? lower != '.' : monoInk(lower);
+        if (!color) {
+            if (upperInk && lowerInk) {
+                return "█";
+            }
+            if (upperInk) {
+                return "▀";
+            }
+            if (lowerInk) {
+                return "▄";
+            }
+            return " ";
+        }
+        if (!upperInk && !lowerInk) {
+            return " ";
+        }
+        if (upperInk && lowerInk) {
+            int top = palette(upper);
+            int bottom = palette(lower);
+            if (top == bottom) {
+                return "\u001B[38;5;" + top + "m█\u001B[0m";
+            }
+            return "\u001B[38;5;" + top + ";48;5;" + bottom + "m▀\u001B[0m";
+        }
+        if (upperInk) {
+            return "\u001B[38;5;" + palette(upper) + "m▀\u001B[0m";
+        }
+        return "\u001B[38;5;" + palette(lower) + "m▄\u001B[0m";
+    }
+
+    private static boolean monoInk(char pixel) {
+        return pixel != '.' && pixel != 'y';
+    }
+
+    private static int palette(char pixel) {
+        return switch (pixel) {
+            case '#' -> 168;
+            case 'e', 'c' -> 218;
+            case 'n' -> 211;
+            case 'y' -> 236;
+            default -> 223;
+        };
     }
 
     private static String top(int inner, String version, boolean color) {

@@ -89,8 +89,8 @@ public final class Console {
     }
 
     public void welcome(String version, String config, String database, int enabled, int articles) {
-        int frames = animated() ? WelcomeCard.FRAMES.length : 1;
-        int start = animated() ? 0 : WelcomeCard.FRAMES.length - 1;
+        int frames = animated() ? WelcomeCard.PIXELS.length : 1;
+        int start = animated() ? 0 : WelcomeCard.PIXELS.length - 1;
         List<String> drawn = List.of();
         for (int step = 0; step < frames; step++) {
             if (!drawn.isEmpty()) {
@@ -102,7 +102,7 @@ public final class Console {
             }
             out.flush();
             if (animated() && step + 1 < frames) {
-                pause(220);
+                pause(200);
             }
         }
         out.println();
@@ -340,7 +340,7 @@ public final class Console {
 
     private void callout(String label, String text, List<String> keywords) {
         out.println(accent("▎ ") + label);
-        int columns = Math.max(8, width() - 2);
+        int columns = Math.max(8, width() - DisplayWidth.width("▎ ") - 1);
         for (String line : DisplayWidth.wrap(text, columns)) {
             out.println(accent("▎ ") + highlight(line, keywords));
         }
