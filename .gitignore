@@ -3,5 +3,12 @@
 bin/
 out/
 target/
+.idea/
+*.iml
 .vscode/
 *.tmp
+data/*.db
+data/*.db-*
+data/*.dat
+data/*.txt
+dependency-reduced-pom.xml

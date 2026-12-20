@@ -1,0 +1,51 @@
+{
+  "database" : "data/news-radar.db",
+  "concurrency" : 4,
+  "timeoutMillis" : 15000,
+  "retries" : 2,
+  "politenessDelayMillis" : 400,
+  "userAgent" : "NewsRadar/1.0",
+  "sources" : [ {
+    "id" : "hue-notice",
+    "name" : "湖北第二师范学院 · 通知公告",
+    "type" : "html",
+    "enabled" : true,
+    "url" : "https://www.hue.edu.cn/14857/list.htm",
+    "paginationTemplate" : "https://www.hue.edu.cn/14857/list{page}.htm",
+    "maxPages" : 3,
+    "itemSelector" : ".col_news_list ul.news_list li.news",
+    "titleSelector" : ".news_title a",
+    "linkSelector" : ".news_title a",
+    "dateSelector" : ".news_meta",
+    "detailContentSelector" : ".wp_articlecontent, .Article_Content, #vsb_content, .v_news_content",
+    "fetchDetail" : true
+  }, {
+    "id" : "hue-news",
+    "name" : "湖北第二师范学院 · 学校要闻",
+    "type" : "html",
+    "enabled" : true,
+    "url" : "https://www.hue.edu.cn/14852/list.htm",
+    "paginationTemplate" : "https://www.hue.edu.cn/14852/list{page}.htm",
+    "maxPages" : 3,
+    "itemSelector" : ".col_news_list ul.news_list li.news",
+    "titleSelector" : ".news_title a",
+    "linkSelector" : ".news_title a",
+    "dateSelector" : ".news_meta",
+    "detailContentSelector" : ".wp_articlecontent, .Article_Content, #vsb_content, .v_news_content",
+    "fetchDetail" : true
+  }, {
+    "id" : "bbc-news",
+    "name" : "BBC News",
+    "type" : "rss",
+    "enabled" : false,
+    "url" : "https://feeds.bbci.co.uk/news/rss.xml",
+    "fetchDetail" : false
+  }, {
+    "id" : "github-blog",
+    "name" : "GitHub Blog",
+    "type" : "rss",
+    "enabled" : false,
+    "url" : "https://github.blog/feed/",
+    "fetchDetail" : false
+  } ]
+}
